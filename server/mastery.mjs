@@ -368,6 +368,12 @@ export async function recordAttemptEvent(db, profileId, payload) {
     throw new Error('Thiếu clientEventId.');
   }
 
+  // Defense-in-depth: serialize concurrent attempt writes & mastery recomputation
+  // for the same child profile under PostgreSQL READ COMMITTED.
+  if (db.driver === 'postgres') {
+    await db.queryOne('SELECT id FROM child_profiles WHERE id = ? FOR UPDATE', profileId);
+  }
+
   // Idempotency check: same client_event_id never creates a duplicate row
   const existing = await db.queryOne('SELECT * FROM attempt_events WHERE client_event_id = ?', clientEventId);
 

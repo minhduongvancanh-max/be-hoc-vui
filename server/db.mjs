@@ -133,6 +133,7 @@ function methods(connection) {
     return rows ? result.rows : result.rowCount;
   }
   return {
+    driver: dbDriver,
     queryAll: (sql, ...params) => run(sql, params, true),
     queryOne: async (sql, ...params) => (await run(sql, params, true))[0],
     execute: (sql, ...params) => run(sql, params, false),
