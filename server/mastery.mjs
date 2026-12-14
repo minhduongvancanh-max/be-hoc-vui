@@ -205,14 +205,12 @@ export function recomputeSkillMastery(db, profileId, skillId) {
   let lastErrorTag = null;
   const errorCounts = {};
 
-  let firstDay = null;
-  let hasCrossDayIndependentCorrect = false;
+  const independentCorrectDays = new Set();
   let lastPracticedAt = null;
   let lastReviewedAt = null;
 
   for (const ev of events) {
     const day = String(ev.answered_at || ev.created_at).slice(0, 10);
-    if (!firstDay && ev.is_scaffold === 0) firstDay = day;
 
     if (ev.is_scaffold === 0) {
       lastPracticedAt = ev.answered_at;
@@ -229,18 +227,20 @@ export function recomputeSkillMastery(db, profileId, skillId) {
       ev.is_correct === 1 &&
       ev.is_scaffold === 0 &&
       ev.hint_level_used === 0 &&
-      ev.scaffold_used === 0;
+      ev.scaffold_used === 0 &&
+      ev.guess_risk_level !== 'clear_guessing';
 
     if (isIndependent) {
       independentCorrectCount += 1;
       distinctIndependentCorrectQuestions.add(ev.question_id);
+      independentCorrectDays.add(day);
       consecutiveIndependentCorrect += 1;
       consecutiveWrong = 0;
-      if (firstDay && day > firstDay) {
-        hasCrossDayIndependentCorrect = true;
-      }
-    } else if (ev.is_correct === 1) {
+    } else if (ev.is_correct === 1 && ev.guess_risk_level !== 'clear_guessing') {
       scaffoldedCorrectCount += 1;
+      consecutiveIndependentCorrect = 0;
+      consecutiveWrong = 0;
+    } else if (ev.is_correct === 1) {
       consecutiveIndependentCorrect = 0;
       consecutiveWrong = 0;
     } else {
@@ -254,6 +254,8 @@ export function recomputeSkillMastery(db, profileId, skillId) {
       }
     }
   }
+
+  const hasCrossDayIndependentCorrect = independentCorrectDays.size >= 2;
 
   // Check repeated error pattern in the last 3 non-scaffold attempts
   const last3 = nonScaffoldEvents.slice(-3);

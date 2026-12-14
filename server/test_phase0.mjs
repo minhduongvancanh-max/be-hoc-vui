@@ -7,7 +7,7 @@ const tmpDb = path.join(os.tmpdir(), `behocvui-phase0-test-${Date.now()}.db`);
 process.env.BEHOCVUI_DB_PATH = tmpDb;
 
 const { db } = await import('./db.mjs');
-const { recordAttemptEvent, getParentSkillReport } = await import('./mastery.mjs');
+const { recordAttemptEvent, recomputeSkillMastery, getParentSkillReport } = await import('./mastery.mjs');
 
 try {
   // Create isolated test user + child profile
@@ -224,14 +224,126 @@ try {
   assert.ok(report.guessSignals.length >= 1);
   assert.equal(report.guessSignals[0].note, 'Có dấu hiệu bấm thử ở một số câu');
 
-  // 7. Deleting child profile cascades both attempt_events and skill_mastery
+  // 7. Day 1 wrong + Day 2 three distinct independent correct (same day) must NOT reach mastered;
+  //    requires independent correct across >= 2 distinct calendar days.
+  const skillCrossDay = 'math.add_within_10.missing_addend';
+  recordAttemptEvent(db, profileId, {
+    clientEventId: 'evt-day1-wrong',
+    sessionId: 's4',
+    lessonId: 'slice-math-1-add10',
+    questionId: 's1-q5-a',
+    skillId: skillCrossDay,
+    subject: 'math',
+    grade: 1,
+    questionType: 'choice',
+    attemptIndex: 1,
+    isFirstAttempt: true,
+    selectedAnswer: '8',
+    isCorrect: false,
+    errorTag: 'add.missing_addend_as_sum',
+    responseTimeMs: 4000,
+    activeTimeMs: 4000,
+    answeredAt: '2026-12-10T09:00:00.000Z',
+  });
+  let day2Res;
+  for (let i = 1; i <= 3; i++) {
+    day2Res = recordAttemptEvent(db, profileId, {
+      clientEventId: `evt-day2-ok-${i}`,
+      sessionId: 's5',
+      lessonId: 'slice-math-1-add10',
+      questionId: `s1-q5-v${i}`,
+      skillId: skillCrossDay,
+      subject: 'math',
+      grade: 1,
+      questionType: 'choice',
+      attemptIndex: 1,
+      isFirstAttempt: true,
+      selectedAnswer: '2',
+      isCorrect: true,
+      responseTimeMs: 4200,
+      activeTimeMs: 4200,
+      answeredAt: `2026-12-11T09:0${i}:00.000Z`,
+    });
+  }
+  assert.notEqual(
+    day2Res.mastery.status,
+    'mastered',
+    'Wrong on day 1 + 3 correct on day 2 only must NOT be mastered'
+  );
+  const day3Res = recordAttemptEvent(db, profileId, {
+    clientEventId: 'evt-day3-review-ok',
+    sessionId: 's6',
+    lessonId: 'slice-math-1-add10',
+    questionId: 's1-q5-v4',
+    skillId: skillCrossDay,
+    subject: 'math',
+    grade: 1,
+    questionType: 'choice',
+    attemptIndex: 1,
+    isFirstAttempt: true,
+    isReview: true,
+    selectedAnswer: '2',
+    isCorrect: true,
+    responseTimeMs: 4100,
+    activeTimeMs: 4100,
+    answeredAt: '2026-12-12T09:00:00.000Z',
+  });
+  assert.equal(day3Res.mastery.status, 'mastered', 'Independent correct across 2 distinct days reaches mastered');
+
+  // 8. Correct attempt flagged as clear_guessing must NOT count as independent or reach mastered
+  const skillGuessGuard = 'math.equivalent_fractions.missing_value';
+  for (let i = 1; i <= 2; i++) {
+    recordAttemptEvent(db, profileId, {
+      clientEventId: `evt-gg-ok-${i}`,
+      sessionId: 's7',
+      lessonId: 'slice-math-4-equiv-fractions',
+      questionId: `s2-q5-v${i}`,
+      skillId: skillGuessGuard,
+      subject: 'math',
+      grade: 4,
+      questionType: 'choice',
+      attemptIndex: 1,
+      isFirstAttempt: true,
+      selectedAnswer: '6',
+      isCorrect: true,
+      responseTimeMs: 4500,
+      activeTimeMs: 4500,
+      answeredAt: `2026-12-13T10:0${i}:00.000Z`,
+    });
+  }
+  // Insert a 3rd distinct question on a new day that is correct but marked clear_guessing
+  db.prepare(
+    `INSERT INTO attempt_events (
+       client_event_id, profile_id, session_id, lesson_id, question_id,
+       question_version, skill_id, subject, grade, difficulty, question_type,
+       attempt_index, is_first_attempt, is_review, review_stage, is_scaffold,
+       parent_attempt_id, selected_answer, selected_option_index, is_correct,
+       error_tag, answer_change_count, visual_interaction_count,
+       hint_level_used, scaffold_used, scaffold_result, audio_played,
+       audio_duration_ms, question_shown_at, first_interaction_at, answered_at,
+       response_time_ms, active_time_ms, guess_risk_score, guess_risk_level,
+       guess_reasons_json, guess_algorithm_version, input_method,
+       schema_version, created_at
+     ) VALUES (?, ?, 's8', 'slice-math-4-equiv-fractions', 's2-q5-v3', 'v1', ?, 'math', 4, 3, 'choice',
+       1, 1, 1, 1, 0, NULL, '6', 0, 1, NULL, 3, 0, 0, 0, NULL, 0, 0,
+       '2026-12-14T10:00:00.000Z', '2026-12-14T10:00:00.500Z', '2026-12-14T10:00:00.600Z',
+       600, 600, 8, 'clear_guessing', '["fast_relative_to_reading","rapid_option_switching_no_visual"]',
+       'v1.0', 'tap', 1, '2026-12-14T10:00:00.600Z')`
+  ).run('evt-gg-clear-3', profileId, skillGuessGuard);
+
+  const ggMastery = recomputeSkillMastery(db, profileId, skillGuessGuard);
+  assert.equal(ggMastery.independent_correct_count, 2, 'clear_guessing correct event must NOT increment independent_correct_count');
+  assert.equal(ggMastery.scaffolded_correct_count, 0, 'clear_guessing correct event must NOT increment scaffolded_correct_count');
+  assert.notEqual(ggMastery.status, 'mastered', 'clear_guessing event must NOT push skill to mastered');
+
+  // 9. Deleting child profile cascades both attempt_events and skill_mastery
   db.prepare('DELETE FROM child_profiles WHERE id = ?').run(profileId);
   const remEvents = db.prepare('SELECT COUNT(*) AS c FROM attempt_events WHERE profile_id = ?').get(profileId).c;
   const remMastery = db.prepare('SELECT COUNT(*) AS c FROM skill_mastery WHERE profile_id = ?').get(profileId).c;
   assert.equal(remEvents, 0, 'attempt_events must cascade delete');
   assert.equal(remMastery, 0, 'skill_mastery must cascade delete');
 
-  console.log('ALL 7 PHASE 0 ACCEPTANCE TESTS PASSED!');
+  console.log('ALL 9 PHASE 0 ACCEPTANCE TESTS PASSED!');
 } finally {
   try {
     db.close();

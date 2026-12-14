@@ -211,9 +211,9 @@ export const SLICE_GRADE1_ADD10: Lesson = {
       difficulty: 2,
       minReadingUnits: 10,
       expectedInteraction: 'ten_frame',
-      commonErrorTags: ['add.starts_counting_from_zero', 'add.ten_frame_row_misread'],
+      commonErrorTags: ['add.off_by_one', 'add.ten_frame_row_misread'],
       distractorErrorTags: {
-        '8': 'add.starts_counting_from_zero',
+        '8': 'add.off_by_one',
         '10': 'add.ten_frame_row_misread',
       },
       interactiveTenFrame: {
