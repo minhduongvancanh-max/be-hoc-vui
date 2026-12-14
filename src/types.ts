@@ -9,11 +9,49 @@ export interface MatchPair {
   right: string;
 }
 
+export interface VerticalMathAid {
+  a: number;
+  b: number;
+  op: '+' | '-';
+}
+
+export interface TenFrameAid {
+  a: number;
+  b: number;
+  op: '+' | '-';
+}
+
+export interface RectVisualAid {
+  length: number;
+  width: number;
+  mode: 'perimeter' | 'area';
+  unit?: string;
+}
+
+export interface FractionItemAid {
+  num: number;
+  den: number;
+  label?: string;
+}
+
+export interface SpellingAid {
+  word: string;
+  onset: string;
+  rhyme: string;
+  tone: string;
+  speakSteps: string;
+}
+
 export interface Question {
   id: string;
   type: QuestionType;
   prompt: string;
   visual?: string;
+  verticalMath?: VerticalMathAid;
+  tenFrame?: TenFrameAid;
+  rectVisual?: RectVisualAid;
+  fractionVisual?: FractionItemAid[];
+  spelling?: SpellingAid;
   options?: string[];
   pairs?: MatchPair[];
   orderTokens?: string[];

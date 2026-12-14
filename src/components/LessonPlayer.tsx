@@ -5,6 +5,9 @@ import {
   CheckCircle2,
   Clock,
   Lightbulb,
+  Mic,
+  MicOff,
+  PenTool,
   RotateCcw,
   Sparkles,
   Star,
@@ -15,6 +18,8 @@ import { Lesson, Question } from '../types';
 import { SUBJECTS } from '../data/curriculum';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
+import { MathVisualAid } from './MathVisualAid';
+import { ScratchpadModal } from './ScratchpadModal';
 
 interface LessonPlayerProps {
   lesson: Lesson;
@@ -76,6 +81,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // Exam timer state
   const [remainingSeconds, setRemainingSeconds] = useState<number>(lesson.timeLimitSeconds || 0);
 
+  // Audio, Mic Speaking & Scratchpad states
+  const [autoRead, setAutoRead] = useState<boolean>(lesson.grade <= 2);
+  const [showScratchpad, setShowScratchpad] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [spokenResult, setSpokenResult] = useState<{ text: string; matched: boolean } | null>(null);
+  const [micError, setMicError] = useState('');
+
   const startedAtRef = useRef<number>(Date.now());
   const finishedRef = useRef<boolean>(false);
   const scoreRef = useRef<number>(0);
@@ -135,13 +147,84 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     return shuffleStrings(currentQ.pairs.map((p) => p.right));
   }, [currentQ]);
 
-  function speak(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN') {
+  function speak(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN', customRate?: number) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang;
-    utter.rate = lang === 'en-US' ? 0.88 : 0.95;
+    utter.rate = customRate ?? (lang === 'en-US' ? 0.88 : 0.94);
     window.speechSynthesis.speak(utter);
+  }
+
+  // Auto-read question aloud for Grades 1-2 (or whenever toggled on)
+  useEffect(() => {
+    if (stage !== 'quiz' || !currentQ || !autoRead) return;
+    const text = currentQ.speechText || currentQ.prompt;
+    const lang = currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN';
+    const t = window.setTimeout(() => speak(text, lang), 250);
+    return () => window.clearTimeout(t);
+  }, [stage, currentIdx, autoRead]);
+
+  function startSpeakingPractice() {
+    if (!currentQ) return;
+    setMicError('');
+    setSpokenResult(null);
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+        .SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setMicError('Trình duyệt này chưa hỗ trợ Mic nhận diện giọng nói (hãy dùng Chrome hoặc Edge).');
+      return;
+    }
+
+    const recognition = new SpeechRec() as {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onstart: () => void;
+      onend: () => void;
+      onerror: () => void;
+      onresult: (ev: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
+      start: () => void;
+    };
+
+    const targetLang = currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN';
+    const targetPhrase = (currentQ.speechText || currentQ.spelling?.word || currentQ.correctAnswer)
+      .toLowerCase()
+      .replace(/[.,!?'"()]/g, '')
+      .trim();
+
+    recognition.lang = targetLang;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => setListening(true);
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => {
+      setListening(false);
+      setMicError('Chưa nghe rõ giọng bé, hãy bấm Mic và nói to hơn chút nhé!');
+    };
+    recognition.onresult = (event) => {
+      const said = String(event.results?.[0]?.[0]?.transcript || '').trim();
+      const cleanSaid = said.toLowerCase().replace(/[.,!?'"()]/g, '').trim();
+      const targetWords = targetPhrase.split(/\s+/).filter(Boolean);
+      const hitCount = targetWords.filter((w) => cleanSaid.includes(w)).length;
+      const matched =
+        cleanSaid === targetPhrase ||
+        cleanSaid.includes(targetPhrase) ||
+        (targetWords.length > 0 && hitCount / targetWords.length >= 0.6);
+
+      setSpokenResult({ text: said, matched });
+      if (matched) playCorrectSound();
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+    }
   }
 
   function resetQuestionState() {
@@ -154,6 +237,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setWrongFlash(null);
     setMatchMistakes(0);
     setPickedIndices([]);
+    setSpokenResult(null);
+    setMicError('');
   }
 
   function startQuiz() {
@@ -438,12 +523,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </div>
           </div>
 
-          {/* Prompt + Speaker */}
+          {/* Prompt + Audio / Mic / Scratchpad Helper Bar */}
           <div className="space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-800 leading-relaxed">
-                {currentQ.prompt}
-              </h3>
+            <h3 className="text-xl sm:text-2xl font-extrabold text-slate-800 leading-relaxed">
+              {currentQ.prompt}
+            </h3>
+
+            {/* Interactive Tutor Toolbar */}
+            <div className="flex items-center flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -452,12 +539,97 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN'
                   )
                 }
-                title="Nghe đọc câu hỏi"
-                className="w-11 h-11 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                className="px-3.5 py-2 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Volume2 className="w-5 h-5" />
+                <Volume2 className="w-4 h-4" />
+                Nghe đọc
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  speak(
+                    currentQ.speechText || currentQ.prompt,
+                    currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN',
+                    0.66
+                  )
+                }
+                className="px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                🐢 Nghe chậm
+              </button>
+
+              {(lesson.subject === 'english' || currentQ.spelling || lesson.grade <= 2) && (
+                <button
+                  type="button"
+                  onClick={startSpeakingPractice}
+                  className={`px-3.5 py-2 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                    listening
+                      ? 'bg-rose-500 border-rose-600 text-white animate-pulse'
+                      : 'bg-pink-50 hover:bg-pink-100 text-pink-700 border-pink-200'
+                  }`}
+                >
+                  {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  {listening ? 'Đang nghe bé nói...' : 'Tập nói theo'}
+                </button>
+              )}
+
+              {lesson.subject === 'math' && (
+                <button
+                  type="button"
+                  onClick={() => setShowScratchpad(true)}
+                  className="px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <PenTool className="w-4 h-4" />
+                  Bảng nháp
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAutoRead((v) => !v)}
+                className={`ml-auto px-3 py-2 rounded-2xl border font-extrabold text-[11px] cursor-pointer ${
+                  autoRead
+                    ? 'bg-sky-600 border-sky-700 text-white'
+                    : 'bg-slate-50 border-slate-200 text-slate-500'
+                }`}
+                title="Tự động đọc câu hỏi khi chuyển câu mới"
+              >
+                {autoRead ? '🔊 Tự đọc: BẬT' : '🔇 Tự đọc: TẮT'}
               </button>
             </div>
+
+            {/* Speaking Practice Feedback */}
+            {spokenResult && (
+              <div
+                className={`p-3 rounded-2xl border text-xs sm:text-sm font-bold animate-pop ${
+                  spokenResult.matched
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}
+              >
+                {spokenResult.matched
+                  ? `🎤 Tuyệt vời! Bé vừa đọc "${spokenResult.text}" — phát âm rất rõ!`
+                  : `🎤 Bé vừa đọc "${spokenResult.text}". Hãy bấm 🐢 Nghe chậm rồi thử nói lại nhé!`}
+              </div>
+            )}
+            {micError && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                {micError}
+              </div>
+            )}
+
+            {/* Visual Math & Spelling Aids (Vertical Math, Ten-Frame, Geometry, Fractions, Spelling) */}
+            <MathVisualAid
+              verticalMath={currentQ.verticalMath}
+              tenFrame={currentQ.tenFrame}
+              rectVisual={currentQ.rectVisual}
+              fractionVisual={currentQ.fractionVisual}
+              spelling={currentQ.spelling}
+              showCarryHints={showHint || isChecked}
+              showAnswer={isChecked}
+              onSpeak={speak}
+            />
 
             {currentQ.visual && (
               <div className="py-4 px-5 rounded-2xl bg-[#FAF8F5] border border-slate-200/70 text-center text-2xl sm:text-3xl font-bold tracking-wide text-slate-800">
@@ -823,6 +995,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </div>
         </div>
       )}
+      {/* Scratchpad Modal for Touch/Mouse Rough Work */}
+      <ScratchpadModal
+        open={showScratchpad}
+        promptText={currentQ?.prompt || lesson.title}
+        onClose={() => setShowScratchpad(false)}
+      />
     </div>
   );
 };
