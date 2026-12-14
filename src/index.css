@@ -1,0 +1,329 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(180deg, #F4F8FF 0%, #FAF8F5 45%, #F6FBF8 100%);
+    color: #1E293B;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button, a, input, select {
+    touch-action: manipulation;
+  }
+}
+
+/* ================= GAME MICRO-ANIMATIONS ================= */
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  65% {
+    transform: scale(1.02) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes wiggleChest {
+  0%, 78%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  82% {
+    transform: rotate(-7deg) scale(1.06);
+  }
+  86% {
+    transform: rotate(7deg) scale(1.08);
+  }
+  90% {
+    transform: rotate(-5deg) scale(1.05);
+  }
+  94% {
+    transform: rotate(5deg) scale(1.03);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+@keyframes shakeWrong {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+@keyframes scoreFly {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(1);
+  }
+}
+
+@keyframes shineSweep {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  45%, 100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@keyframes starPop {
+  0% { transform: scale(0) rotate(-35deg); opacity: 0; }
+  70% { transform: scale(1.25) rotate(10deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes cloudDrift {
+  0% { transform: translateX(-18px); }
+  50% { transform: translateX(22px); }
+  100% { transform: translateX(-18px); }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes slideUpFeedback {
+  0% { opacity: 0; transform: translateY(18px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-cloud {
+  animation: cloudDrift 14s ease-in-out infinite;
+}
+
+.animate-cloud-slow {
+  animation: cloudDrift 20s ease-in-out infinite reverse;
+}
+
+.animate-twinkle {
+  animation: twinkle 2.4s ease-in-out infinite;
+}
+
+.animate-slide-up {
+  animation: slideUpFeedback 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hud-pill {
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.08), inset 0 2px 2px rgba(255, 255, 255, 0.9);
+}
+
+.game-panel {
+  box-shadow:
+    0 12px 32px -8px rgba(15, 23, 42, 0.12),
+    0 4px 0 rgba(148, 163, 184, 0.25);
+}
+
+/* ================= CANDY SAGA MOBILE / TABLET THEME ================= */
+
+.candy-topbar {
+  background: repeating-linear-gradient(
+    -45deg,
+    #FF9AD5,
+    #FF9AD5 14px,
+    #FFA9DC 14px,
+    #FFA9DC 28px
+  );
+  box-shadow:
+    0 5px 0 rgba(219, 39, 119, 0.35),
+    0 8px 18px rgba(219, 39, 119, 0.18),
+    inset 0 2px 3px rgba(255, 255, 255, 0.65);
+}
+
+.candy-bottombar {
+  background: linear-gradient(180deg, #FF85C8 0%, #F455A8 100%);
+  box-shadow:
+    0 -4px 16px rgba(190, 24, 93, 0.2),
+    inset 0 3px 3px rgba(255, 255, 255, 0.45);
+}
+
+.logo-3d {
+  color: #FFE047;
+  text-shadow:
+    0 3px 0 #D97706,
+    0 6px 0 #B45309,
+    0 10px 18px rgba(15, 23, 42, 0.28);
+  -webkit-text-stroke: 2px #FFFFFF;
+  paint-order: stroke fill;
+}
+
+.pill-glossy {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 6px 0 rgba(0, 0, 0, 0.22),
+    0 10px 20px rgba(0, 0, 0, 0.18),
+    inset 0 4px 6px rgba(255, 255, 255, 0.55);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.pill-glossy::before {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 4px;
+  height: 40%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+.pill-glossy:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.22),
+    0 4px 10px rgba(0, 0, 0, 0.14),
+    inset 0 3px 5px rgba(255, 255, 255, 0.45);
+}
+
+.animate-pop {
+  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-float {
+  animation: floatGentle 2.8s ease-in-out infinite;
+}
+
+.animate-wiggle {
+  animation: wiggleChest 2.6s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.animate-shake {
+  animation: shakeWrong 0.38s ease-in-out;
+}
+
+.animate-score-fly {
+  animation: scoreFly 1.15s ease-out forwards;
+}
+
+.animate-star-pop {
+  animation: starPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.confetti-fall {
+  animation-name: confettiFall;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: forwards;
+}
+
+/* ================= TACTILE 3D GAME BUTTONS & NODES ================= */
+
+.btn-3d {
+  position: relative;
+  overflow: hidden;
+  border-bottom-width: 5px;
+  transition: transform 0.12s ease, border-bottom-width 0.12s ease, filter 0.15s ease;
+}
+
+.btn-3d::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 52% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+.btn-3d:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 2px;
+}
+
+.btn-shine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: shineSweep 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.node-3d {
+  position: relative;
+  box-shadow:
+    0 7px 0 rgba(15, 23, 42, 0.22),
+    0 12px 22px rgba(15, 23, 42, 0.18),
+    inset 0 4px 6px rgba(255, 255, 255, 0.45);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease;
+}
+
+.node-3d:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.06);
+}
+
+.node-3d:active:not(:disabled) {
+  transform: translateY(3px) scale(0.97);
+  box-shadow:
+    0 3px 0 rgba(15, 23, 42, 0.22),
+    0 6px 12px rgba(15, 23, 42, 0.14),
+    inset 0 3px 5px rgba(255, 255, 255, 0.35);
+}
+
+.card-game {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.card-game:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.12);
+}

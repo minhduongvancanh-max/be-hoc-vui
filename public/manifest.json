@@ -1,0 +1,10 @@
+{
+  "name": "Bé Học Vui - Tiểu Học Lớp 1-5",
+  "short_name": "Bé Học Vui",
+  "description": "Ứng dụng học tập Toán, Tiếng Việt, Tiếng Anh lớp 1 đến lớp 5 chuẩn Bộ GD&ĐT và Nâng cao",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#0EA5E9",
+  "orientation": "any"
+}

@@ -1,0 +1,720 @@
+import React, { useEffect, useState } from 'react';
+import {
+  BarChart3,
+  Clock,
+  Lock,
+  Save,
+  ShieldCheck,
+  Star,
+  CheckCircle2,
+  BookOpen,
+  UserPlus,
+  Trash2,
+  Eye,
+  Users,
+  Gift,
+  Plus,
+} from 'lucide-react';
+import { api } from '../api';
+import { AVATAR_CHOICES, GRADE_LABELS, SUBJECTS } from '../data/curriculum';
+import { Grade, ParentReward, ParentSummary, SubjectId, UserProfile } from '../types';
+
+interface ParentCornerProps {
+  user: UserProfile;
+  rewards: ParentReward[];
+  onRewardsChanged: (rewards: ParentReward[]) => void;
+  onProfileUpdated: (user: UserProfile) => void;
+  onSwitchProfile: (profileId: number) => Promise<void>;
+  onPreviewEyeBreak: () => void;
+}
+
+export const ParentCorner: React.FC<ParentCornerProps> = ({
+  user,
+  rewards,
+  onRewardsChanged,
+  onProfileUpdated,
+  onSwitchProfile,
+  onPreviewEyeBreak,
+}) => {
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [verifying, setVerifying] = useState(false);
+
+  const [summary, setSummary] = useState<ParentSummary | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+
+  // Settings form for active child & parent
+  const [childName, setChildName] = useState(user.childName);
+  const [grade, setGrade] = useState<Grade>(user.grade);
+  const [avatar, setAvatar] = useState(user.avatar);
+  const [dailyGoal, setDailyGoal] = useState(user.dailyGoal);
+  const [eyeBreakMinutes, setEyeBreakMinutes] = useState(user.eyeBreakMinutes ?? 20);
+  const [newPin, setNewPin] = useState('');
+  const [saveMsg, setSaveMsg] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Add new child form
+  const [addingChild, setAddingChild] = useState(false);
+  const [newChildName, setNewChildName] = useState('');
+  const [newChildGrade, setNewChildGrade] = useState<Grade>(1);
+  const [newChildAvatar, setNewChildAvatar] = useState('🐨');
+  const [childMsg, setChildMsg] = useState('');
+
+  // Add parent reward form
+  const [rewardTitle, setRewardTitle] = useState('');
+  const [rewardEmoji, setRewardEmoji] = useState('🎁');
+  const [rewardCost, setRewardCost] = useState(15);
+
+  useEffect(() => {
+    setChildName(user.childName);
+    setGrade(user.grade);
+    setAvatar(user.avatar);
+    setDailyGoal(user.dailyGoal);
+    setEyeBreakMinutes(user.eyeBreakMinutes ?? 20);
+  }, [user]);
+
+  async function refreshSummary() {
+    setLoadingSummary(true);
+    try {
+      const data = await api.getParentSummary();
+      setSummary(data);
+    } finally {
+      setLoadingSummary(false);
+    }
+  }
+
+  useEffect(() => {
+    if (unlocked) {
+      refreshSummary();
+    }
+  }, [unlocked, user.activeProfileId]);
+
+  async function handleUnlock(e: React.FormEvent) {
+    e.preventDefault();
+    setPinError('');
+    setVerifying(true);
+    try {
+      await api.verifyParentPin(pinInput);
+      setUnlocked(true);
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'Mã PIN không đúng.');
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  async function handleSaveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSaveMsg('');
+    setSavingProfile(true);
+    try {
+      const payload: {
+        childName: string;
+        grade: Grade;
+        avatar: string;
+        dailyGoal: number;
+        eyeBreakMinutes: number;
+        parentPin?: string;
+      } = {
+        childName,
+        grade,
+        avatar,
+        dailyGoal,
+        eyeBreakMinutes,
+      };
+      if (newPin.trim().length === 4 && /^\d{4}$/.test(newPin.trim())) {
+        payload.parentPin = newPin.trim();
+      }
+      const res = await api.updateProfile(payload);
+      onProfileUpdated(res.user);
+      setNewPin('');
+      setSaveMsg('Đã lưu cài đặt thành công!');
+    } catch (err) {
+      setSaveMsg(err instanceof Error ? err.message : 'Lỗi khi lưu cài đặt.');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleAddChild(e: React.FormEvent) {
+    e.preventDefault();
+    setChildMsg('');
+    if (!newChildName.trim()) return;
+    try {
+      const res = await api.createChildProfile({
+        childName: newChildName.trim(),
+        grade: newChildGrade,
+        avatar: newChildAvatar,
+      });
+      setNewChildName('');
+      setAddingChild(false);
+      await onSwitchProfile(res.profile.id);
+      setChildMsg(`Đã thêm hồ sơ ${res.profile.childName}!`);
+    } catch (err) {
+      setChildMsg(err instanceof Error ? err.message : 'Không thể thêm hồ sơ bé.');
+    }
+  }
+
+  async function handleDeleteChild(profileId: number) {
+    setChildMsg('');
+    try {
+      const res = await api.deleteChildProfile(profileId);
+      await onSwitchProfile(res.user.activeProfileId);
+    } catch (err) {
+      setChildMsg(err instanceof Error ? err.message : 'Không thể xóa hồ sơ.');
+    }
+  }
+
+  async function handleAddReward(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rewardTitle.trim()) return;
+    const res = await api.createReward({
+      title: rewardTitle.trim(),
+      emoji: rewardEmoji,
+      starCost: rewardCost,
+    });
+    onRewardsChanged(res.rewards);
+    setRewardTitle('');
+  }
+
+  async function handleDeleteReward(id: number) {
+    const res = await api.deleteReward(id);
+    onRewardsChanged(res.rewards);
+  }
+
+  if (!unlocked) {
+    return (
+      <div className="max-w-md mx-auto py-8 animate-pop">
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-7 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-2xl font-black text-slate-800">Góc Phụ huynh</h2>
+            <p className="text-sm text-slate-500 font-semibold">
+              Nhập mã PIN 4 số để xem báo cáo học tập, quản lý hồ sơ các bé và cài đặt nghỉ mắt.
+            </p>
+          </div>
+
+          <form onSubmit={handleUnlock} className="space-y-4">
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="••••"
+              className="w-full text-center tracking-[0.6em] text-2xl font-black px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none bg-slate-50 focus:bg-white"
+            />
+            {pinError && <p className="text-sm font-bold text-rose-600">{pinError}</p>}
+            <button
+              type="submit"
+              disabled={verifying || pinInput.length < 4}
+              className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-extrabold text-base cursor-pointer transition-colors"
+            >
+              {verifying ? 'Đang kiểm tra...' : 'Mở Góc Phụ huynh'}
+            </button>
+          </form>
+
+          <p className="text-xs text-slate-400 font-semibold">
+            Gợi ý: Mã PIN mặc định ban đầu là <span className="text-slate-600 font-bold">1234</span>.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 animate-pop">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="inline-flex items-center gap-2 text-emerald-700 font-extrabold text-xs uppercase tracking-wider mb-1">
+            <ShieldCheck className="w-4 h-4" />
+            Khu vực dành cho Bố Mẹ
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
+            Báo cáo tiến độ của {user.childName}
+          </h2>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setUnlocked(false);
+            setPinInput('');
+          }}
+          className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 cursor-pointer"
+        >
+          🔒 Khóa lại
+        </button>
+      </div>
+
+      {/* Family Multi-Child Manager */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Users className="w-5 h-5 text-sky-600" />
+            <h3 className="text-lg font-black text-slate-800">
+              Hồ sơ các bé trong gia đình ({user.profiles.length}/4)
+            </h3>
+          </div>
+          {user.profiles.length < 4 && (
+            <button
+              type="button"
+              onClick={() => setAddingChild((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-extrabold text-sm cursor-pointer transition-colors self-start sm:self-auto"
+            >
+              <UserPlus className="w-4 h-4" />
+              {addingChild ? 'Đóng' : 'Thêm hồ sơ bé'}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {user.profiles.map((p) => {
+            const isActive = p.id === user.activeProfileId;
+            return (
+              <div
+                key={p.id}
+                className={`p-4 rounded-2xl border-2 flex items-center justify-between gap-2 transition-all ${
+                  isActive
+                    ? 'bg-sky-50/70 border-sky-400 shadow-2xs'
+                    : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSwitchProfile(p.id)}
+                  className="flex items-center gap-3 text-left min-w-0 flex-1 cursor-pointer"
+                >
+                  <span className="w-11 h-11 rounded-xl bg-white text-2xl flex items-center justify-center shadow-2xs shrink-0">
+                    {p.avatar}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-black text-slate-800 text-sm truncate">{p.childName}</p>
+                    <p className="text-xs font-bold text-slate-500">
+                      Lớp {p.grade} · ⭐ {p.totalStars}
+                    </p>
+                  </div>
+                </button>
+                {user.profiles.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteChild(p.id)}
+                    title="Xóa hồ sơ bé"
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {addingChild && (
+          <form
+            onSubmit={handleAddChild}
+            className="p-4 rounded-2xl bg-[#FAF8F5] border border-slate-200 space-y-3 animate-pop"
+          >
+            <p className="text-sm font-black text-slate-800">Tạo hồ sơ mới cho bé</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                required
+                value={newChildName}
+                onChange={(e) => setNewChildName(e.target.value)}
+                placeholder="Tên của bé (VD: Bé Gia Huy)"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
+              />
+              <select
+                value={newChildGrade}
+                onChange={(e) => setNewChildGrade(Number(e.target.value) as Grade)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
+              >
+                {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
+                  <option key={g} value={g}>
+                    Lớp {g}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {AVATAR_CHOICES.slice(0, 6).map((emo) => (
+                  <button
+                    key={emo}
+                    type="button"
+                    onClick={() => setNewChildAvatar(emo)}
+                    className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center border shrink-0 cursor-pointer ${
+                      newChildAvatar === emo ? 'bg-sky-100 border-sky-500' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    {emo}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm cursor-pointer"
+            >
+              Lưu hồ sơ bé mới
+            </button>
+          </form>
+        )}
+
+        {childMsg && <p className="text-sm font-bold text-emerald-700">{childMsg}</p>}
+      </div>
+
+      {loadingSummary || !summary ? (
+        <div className="bg-white rounded-3xl p-8 text-center text-slate-500 font-bold">
+          Đang tải báo cáo học tập...
+        </div>
+      ) : (
+        <>
+          {/* Summary cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+              <div className="flex items-center gap-2 text-slate-500 text-sm font-bold">
+                <BookOpen className="w-4 h-4 text-sky-600" />
+                Bài đã học
+              </div>
+              <p className="text-3xl font-black text-slate-800 mt-2">{summary.totalLessonsCompleted}</p>
+            </div>
+            <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+              <div className="flex items-center gap-2 text-slate-500 text-sm font-bold">
+                <Star className="w-4 h-4 text-amber-500" />
+                Tổng sao đạt được
+              </div>
+              <p className="text-3xl font-black text-slate-800 mt-2">{summary.user.totalStars}</p>
+            </div>
+            <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+              <div className="flex items-center gap-2 text-slate-500 text-sm font-bold">
+                <Clock className="w-4 h-4 text-emerald-600" />
+                Tổng thời gian học
+              </div>
+              <p className="text-3xl font-black text-slate-800 mt-2">{summary.totalStudyMinutes} phút</p>
+            </div>
+            <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+              <div className="flex items-center gap-2 text-slate-500 text-sm font-bold">
+                <BarChart3 className="w-4 h-4 text-violet-600" />
+                Chuỗi ngày học
+              </div>
+              <p className="text-3xl font-black text-slate-800 mt-2">{summary.user.streakDays} ngày</p>
+            </div>
+          </div>
+
+          {/* Subject breakdown */}
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4">
+            <h3 className="text-xl font-black text-slate-800">Phân tích theo từng môn học</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {(['math', 'vietnamese', 'english'] as SubjectId[]).map((sid) => {
+                const meta = SUBJECTS[sid];
+                const st = summary.subjectStats[sid];
+                const accuracy =
+                  st.totalQuestions > 0 ? Math.round((st.totalScore / st.totalQuestions) * 100) : 0;
+
+                return (
+                  <div key={sid} className={`p-5 rounded-2xl border ${meta.accentBg} ${meta.accentBorder} space-y-3`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-slate-800 text-lg">
+                        {meta.emoji} {meta.name}
+                      </span>
+                      <span className="text-sm font-extrabold text-amber-600">⭐ {st.stars}</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs font-bold text-slate-600">
+                        <span>Độ chính xác trung bình</span>
+                        <span>{st.totalQuestions > 0 ? `${accuracy}%` : 'Chưa có dữ liệu'}</span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-white/80 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-slate-800 transition-all"
+                          style={{ width: `${accuracy}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 pt-1">
+                      <span>Đã hoàn thành: {st.completed} bài</span>
+                      <span>Nâng cao: {st.advancedCompleted} bài</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Recent history + Settings in 2 columns */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Recent activity */}
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4">
+              <h3 className="text-xl font-black text-slate-800">Lịch sử học gần đây</h3>
+              {summary.recentLogs.length === 0 ? (
+                <p className="text-sm text-slate-500 font-semibold py-6 text-center">
+                  Bé chưa hoàn thành bài học nào. Hãy chọn một bài để bắt đầu nhé!
+                </p>
+              ) : (
+                <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                  {summary.recentLogs.map((log) => {
+                    const meta = SUBJECTS[log.subject];
+                    const dateStr = new Date(log.studiedAt).toLocaleString('vi-VN', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+                    return (
+                      <div
+                        key={log.id}
+                        className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-md text-xs font-extrabold ${meta.badgeBg}`}>
+                              {meta.shortName} · Lớp {log.grade}
+                            </span>
+                            {log.level === 'advanced' && (
+                              <span className="px-2 py-0.5 rounded-md text-xs font-extrabold bg-violet-100 text-violet-700">
+                                Nâng cao
+                              </span>
+                            )}
+                            <span className="text-xs font-semibold text-slate-400">{dateStr}</span>
+                          </div>
+                          <p className="font-bold text-slate-800 text-sm mt-1 truncate">{log.lessonTitle}</p>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className="font-black text-slate-800 text-sm">
+                            {log.score}/{log.totalQuestions} câu
+                          </p>
+                          <p className="text-xs font-bold text-amber-600">
+                            {'⭐'.repeat(Math.max(1, log.starsEarned))}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Settings */}
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6">
+              <h3 className="text-xl font-black text-slate-800 mb-4">Cài đặt & Bảo vệ mắt</h3>
+              <form onSubmit={handleSaveSettings} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-1">Tên hiển thị của bé</label>
+                  <input
+                    type="text"
+                    value={childName}
+                    onChange={(e) => setChildName(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-1">Lớp mặc định</label>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGrade(g)}
+                        className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                          grade === g
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {GRADE_LABELS[g].label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-1">Nhân vật đồng hành</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {AVATAR_CHOICES.map((emo) => (
+                      <button
+                        key={emo}
+                        type="button"
+                        onClick={() => setAvatar(emo)}
+                        className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center border cursor-pointer ${
+                          avatar === emo ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-200' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {emo}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-1">
+                    Mục tiêu mỗi ngày: <span className="text-sky-700">{dailyGoal} bài học</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={1}
+                    max={8}
+                    value={dailyGoal}
+                    onChange={(e) => setDailyGoal(Number(e.target.value))}
+                    className="w-full accent-sky-600"
+                  />
+                </div>
+
+                {/* Eye care setting */}
+                <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-sm font-extrabold text-emerald-900 flex items-center gap-1.5">
+                      <Eye className="w-4 h-4 text-emerald-600" />
+                      Nhắc nghỉ mắt (20-20-20)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={onPreviewEyeBreak}
+                      className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      Xem thử
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { val: 0, label: 'Tắt' },
+                      { val: 15, label: '15 phút' },
+                      { val: 20, label: '20 phút' },
+                      { val: 30, label: '30 phút' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setEyeBreakMinutes(opt.val)}
+                        className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                          eyeBreakMinutes === opt.val
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-emerald-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-1">
+                    Đổi mã PIN phụ huynh (4 chữ số, bỏ trống nếu giữ nguyên)
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Ví dụ: 5678"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  />
+                </div>
+
+                {saveMsg && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {saveMsg}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <Save className="w-4 h-4" />
+                  {savingProfile ? 'Đang lưu...' : 'Lưu cài đặt'}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Parent Rewards Management */}
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <Gift className="w-5 h-5 text-rose-500" />
+              <div>
+                <h3 className="text-lg font-black text-slate-800">Phiếu Quà đổi sao của Bố Mẹ</h3>
+                <p className="text-xs font-semibold text-slate-500">
+                  Bé tích sao từ bản đồ hành trình để đổi những phần thưởng thực tế bố mẹ đặt ở đây.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {rewards.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-2xl">{r.emoji}</span>
+                    <div className="min-w-0">
+                      <p className="font-extrabold text-slate-800 text-sm truncate">{r.title}</p>
+                      <p className="text-xs font-bold text-amber-600">⭐ {r.starCost} sao</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReward(r.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="Xóa phiếu quà"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleAddReward} className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <select
+                value={rewardEmoji}
+                onChange={(e) => setRewardEmoji(e.target.value)}
+                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-lg"
+              >
+                {['🎁', '🍦', '🍽️', '📚', '🎡', '🎬', '🧸', '🚲'].map((em) => (
+                  <option key={em} value={em}>
+                    {em}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={rewardTitle}
+                onChange={(e) => setRewardTitle(e.target.value)}
+                placeholder="Thêm phần thưởng mới (VD: Đi công viên cuối tuần)"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400"
+              />
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={rewardCost}
+                onChange={(e) => setRewardCost(Number(e.target.value))}
+                className="w-24 px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-extrabold text-center"
+                title="Số sao cần đổi"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Thêm quà
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
