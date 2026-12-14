@@ -5,64 +5,114 @@ import {
   InteractiveTenFrameConfig,
   MicroLessonConfig,
 } from '../types';
+import {
+  playBalanceChime,
+  playBasketDropSound,
+  playPopSound,
+  playSliceSound,
+  unlockAudio,
+} from '../utils/sound';
+import { unlockSpeechAudio } from '../utils/speech';
+
+const COUNT_WORDS = ['Một!', 'Hai!', 'Ba!', 'Bốn!', 'Năm!', 'Sáu!', 'Bảy!', 'Tám!', 'Chín!', 'Mười!'];
 
 /**
- * Basic Dragon Mascot "Bim" SVG (4 core moods: hello, clap, think, encourage)
- * Clean soft flat-vector style on warm cream palette.
+ * Animated Dragon Mascot "Bim" SVG (6 expressive states: hello, wave, talk, clap, think, encourage)
+ * Separated layers (wings, head, eyes, mouth, pointing hand) with GPU-only CSS micro-animations.
  */
 export const BimMascot: React.FC<{
-  mood?: 'hello' | 'clap' | 'think' | 'encourage';
+  mood?: 'hello' | 'clap' | 'think' | 'encourage' | 'wave' | 'talk';
   line?: string;
-  size?: 'sm' | 'md';
-}> = ({ mood = 'hello', line, size = 'md' }) => {
-  const dim = size === 'sm' ? 'w-12 h-12' : 'w-16 h-16';
+  size?: 'sm' | 'md' | 'lg';
+  isSpeaking?: boolean;
+  onReplay?: () => void;
+}> = ({ mood = 'hello', line, size = 'md', isSpeaking = false, onReplay }) => {
+  const dim = size === 'sm' ? 'w-12 h-12' : size === 'lg' ? 'w-24 h-24' : 'w-16 h-16';
+  const talking = isSpeaking || mood === 'talk';
+  const celebrating = mood === 'clap';
+  const bodyAnim = celebrating ? 'bim-jump' : 'bim-bob';
+
   const mouthPath =
     mood === 'clap'
-      ? 'M 24 38 Q 32 46 40 38'
+      ? 'M 23 38 Q 32 47 41 38'
       : mood === 'think'
       ? 'M 27 40 Q 32 38 37 40'
       : mood === 'encourage'
       ? 'M 25 39 Q 32 44 39 39'
-      : 'M 25 38 Q 32 44 39 38';
+      : 'M 25 38 Q 32 45 39 38';
 
   return (
-    <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF8F5] border-2 border-teal-200/80 shadow-2xs">
-      <svg viewBox="0 0 64 64" className={`${dim} shrink-0`} aria-label="Rồng Bim">
-        {/* Soft wings */}
-        <ellipse cx="13" cy="36" rx="7" ry="10" fill="#FBBF24" stroke="#0F766E" strokeWidth="2" transform="rotate(-18 13 36)" />
-        <ellipse cx="51" cy="36" rx="7" ry="10" fill="#FBBF24" stroke="#0F766E" strokeWidth="2" transform="rotate(18 51 36)" />
+    <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF8F5] border-2 border-teal-200/90 shadow-2xs">
+      <svg viewBox="0 0 64 64" className={`${dim} shrink-0 ${bodyAnim}`} aria-label="Rồng Bim">
+        {/* Animated Wings */}
+        <g className={celebrating || mood === 'wave' ? 'bim-wing-l' : ''}>
+          <ellipse cx="13" cy="36" rx="7.5" ry="10.5" fill="#FBBF24" stroke="#0F766E" strokeWidth="2" transform="rotate(-18 13 36)" />
+        </g>
+        <g className={celebrating || mood === 'wave' ? 'bim-wing-r' : ''}>
+          <ellipse cx="51" cy="36" rx="7.5" ry="10.5" fill="#FBBF24" stroke="#0F766E" strokeWidth="2" transform="rotate(18 51 36)" />
+        </g>
         {/* Head & body */}
         <circle cx="32" cy="34" r="20" fill="#2DD4BF" stroke="#0F766E" strokeWidth="2.5" />
         {/* Cute little star crest */}
-        <polygon points="32,7 35,14 42,14 36,18 38,24 32,20 26,24 28,18 22,14 29,14" fill="#FBBF24" stroke="#B45309" strokeWidth="1.5" />
+        <polygon points="32,6 35,13 42,13 36,17 38,23 32,19 26,23 28,17 22,13 29,13" fill="#FBBF24" stroke="#B45309" strokeWidth="1.5" />
         {/* Belly highlight */}
         <ellipse cx="32" cy="46" rx="11" ry="6" fill="#FEF3C7" />
-        {/* Eyes */}
-        {mood === 'clap' ? (
+        {/* Eyes (blinking in idle/talk, happy arcs when clapping) */}
+        {celebrating ? (
           <>
-            <path d="M 21 31 Q 24 27 27 31" fill="none" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
-            <path d="M 37 31 Q 40 27 43 31" fill="none" stroke="#0F172A" strokeWidth="2.5" strokeLinecap="round" />
+            <path d="M 21 31 Q 24 27 27 31" fill="none" stroke="#0F766E" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M 37 31 Q 40 27 43 31" fill="none" stroke="#0F766E" strokeWidth="2.6" strokeLinecap="round" />
           </>
         ) : (
-          <>
-            <circle cx="24" cy="31" r="3.2" fill="#0F172A" />
-            <circle cx="25" cy="30" r="1" fill="#FFFFFF" />
-            <circle cx="40" cy="31" r="3.2" fill="#0F172A" />
-            <circle cx="41" cy="30" r="1" fill="#FFFFFF" />
-          </>
+          <g className="bim-blink">
+            <circle cx="24" cy="31" r="3.4" fill="#0F172A" />
+            <circle cx="25.2" cy="29.8" r="1.1" fill="#FFFFFF" />
+            <circle cx="40" cy="31" r="3.4" fill="#0F172A" />
+            <circle cx="41.2" cy="29.8" r="1.1" fill="#FFFFFF" />
+          </g>
         )}
         {/* Rosy cheeks */}
-        <circle cx="19" cy="36" r="2.8" fill="#FB7185" opacity="0.55" />
-        <circle cx="45" cy="36" r="2.8" fill="#FB7185" opacity="0.55" />
-        {/* Mouth */}
-        <path d={mouthPath} fill="none" stroke="#0F172A" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="19" cy="36" r="2.9" fill="#FB7185" opacity="0.58" />
+        <circle cx="45" cy="36" r="2.9" fill="#FB7185" opacity="0.58" />
+        {/* Mouth: animated ellipse while talking */}
+        {talking ? (
+          <ellipse
+            cx="32"
+            cy="41"
+            rx="5.5"
+            ry="3.6"
+            fill="#991B1B"
+            stroke="#0F172A"
+            strokeWidth="1.8"
+            className="bim-talk-mouth"
+          />
+        ) : (
+          <path d={mouthPath} fill="none" stroke="#0F172A" strokeWidth="2.4" strokeLinecap="round" />
+        )}
+        {/* Pointing / waving paw */}
+        {(mood === 'encourage' || mood === 'wave') && (
+          <circle cx="53" cy="46" r="4.2" fill="#2DD4BF" stroke="#0F766E" strokeWidth="2" />
+        )}
       </svg>
 
       {line && (
         <div className="min-w-0 flex-1">
-          <span className="inline-block text-[10px] font-black uppercase tracking-wider text-teal-700 mb-0.5">
-            Rồng Bim
-          </span>
+          <div className="flex items-center justify-between gap-2 mb-0.5">
+            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-teal-700">
+              Rồng Bim {talking ? '· đang nói...' : ''}
+            </span>
+            {onReplay && (
+              <button
+                type="button"
+                onClick={onReplay}
+                className="w-8 h-8 rounded-full bg-teal-100 hover:bg-teal-200 text-teal-800 flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-90"
+                aria-label="Nghe lại lời Rồng Bim"
+                title="Nghe lại"
+              >
+                <Volume2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
           <p className="text-sm sm:text-base font-extrabold text-slate-800 leading-snug">
             {line}
           </p>
@@ -73,159 +123,519 @@ export const BimMascot: React.FC<{
 };
 
 /**
- * 8–15s Interactive Micro-Lesson Card before starting the slice activities
+ * Interactive "Nghe – Nhìn – Chạm" Micro-Lesson Stage
+ * - 1-tap Audio Unlock Gate ("Bắt đầu cùng Bim") for iOS Safari / Android Chrome
+ * - Hands-on tap-to-count apples & swipe/tap-to-cut pizza with live balance scale
  */
 export const MicroLessonCard: React.FC<{
   config: MicroLessonConfig;
   onStart: () => void;
   onSpeak?: (text: string, lang: 'vi-VN' | 'en-US') => void;
-}> = ({ config, onStart, onSpeak }) => {
-  const [stepIdx, setStepIdx] = useState(0);
-  const current = config.steps[stepIdx] || config.steps[0];
+  isSpeaking?: boolean;
+}> = ({ config, onStart, onSpeak, isSpeaking = false }) => {
+  const [unlocked, setUnlocked] = useState(false);
+
+  // Beat state for Lesson 1: Apple Basket (4 red + 3 green = 7)
+  const [redCounted, setRedCounted] = useState(0);
+  const [greenAdded, setGreenAdded] = useState(0);
+  const [basketAnimKey, setBasketAnimKey] = useState(0);
+  const [lastPopIdx, setLastPopIdx] = useState<number | null>(null);
+
+  // Beat state for Lesson 2: Pizza Balance (1/2 = 2/4)
+  const [pizzaCut, setPizzaCut] = useState(false);
+  const [bimHasHalf, setBimHasHalf] = useState(false);
+  const [quarterPicked, setQuarterPicked] = useState<number[]>([]);
+  const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
+
+  const isAppleLesson = config.kind === 'ten_frame_add';
+
+  const appleDone = redCounted >= 4 && greenAdded >= 3;
+  const pizzaBalanced = bimHasHalf && quarterPicked.length === 2;
+
+  const activeBimLine = (() => {
+    if (isAppleLesson) {
+      if (redCounted < 4) {
+        return 'Chạm từng quả táo đỏ để đếm cùng Bim nào!';
+      }
+      if (greenAdded < 3) {
+        return 'Giỏi quá! Giờ chạm táo xanh bỏ thêm vào giỏ nha!';
+      }
+      return 'Chuẩn luôn! 4 thêm 3 bằng 7 quả táo. Vào chơi thôi!';
+    }
+    if (!pizzaCut) {
+      return 'Bim đói quá! Chạm hoặc vuốt đường nét đứt cắt đôi bánh nhé!';
+    }
+    if (!bimHasHalf) {
+      return 'Tuyệt! Chạm 1 nửa bánh đặt sang đĩa của Bim nào!';
+    }
+    if (quarterPicked.length < 2) {
+      return 'Bánh này có 4 miếng. Chạm chọn sao cho cân bằng với đĩa của Bim nha!';
+    }
+    if (quarterPicked.length > 2) {
+      return 'Ồ hơi nhiều hơn rồi! Chạm bớt 1 miếng cho hai đĩa ngang bằng nhé!';
+    }
+    return 'Hai đĩa cân bằng rồi! 1/2 bằng hệt 2/4 luôn. Vào chơi thôi!';
+  })();
+
+  const activeBimMood: 'hello' | 'wave' | 'clap' | 'encourage' | 'think' = (() => {
+    if ((isAppleLesson && appleDone) || (!isAppleLesson && pizzaBalanced)) return 'clap';
+    if (!isAppleLesson && quarterPicked.length > 2) return 'encourage';
+    return 'wave';
+  })();
+
+  function handleUnlockAndStart() {
+    unlockAudio();
+    unlockSpeechAudio();
+    playPopSound(2);
+    setUnlocked(true);
+    const introPrompt = isAppleLesson
+      ? 'Chạm từng quả táo đỏ để đếm cùng Bim nào!'
+      : 'Bim đói quá! Chạm hoặc vuốt đường nét đứt cắt đôi bánh nhé!';
+    onSpeak?.(introPrompt, 'vi-VN');
+  }
+
+  // Trigger voice guidance when moving to next beat inside the interactive stage
+  useEffect(() => {
+    if (!unlocked || !isAppleLesson) return;
+    if (redCounted === 4 && greenAdded === 0) {
+      const t = window.setTimeout(() => {
+        onSpeak?.('Giỏi quá! Có 4 quả táo đỏ. Giờ chạm táo xanh bỏ thêm vào giỏ nha!', 'vi-VN');
+      }, 450);
+      return () => window.clearTimeout(t);
+    }
+    if (redCounted === 4 && greenAdded === 3) {
+      playBalanceChime();
+      const t = window.setTimeout(() => {
+        onSpeak?.('Chuẩn luôn! 4 thêm 3 bằng 7 quả táo. Vào chơi cùng Bim nào!', 'vi-VN');
+      }, 380);
+      return () => window.clearTimeout(t);
+    }
+  }, [unlocked, isAppleLesson, redCounted, greenAdded]);
 
   useEffect(() => {
-    if (onSpeak && current?.caption) {
-      onSpeak(current.caption, 'vi-VN');
+    if (!unlocked || isAppleLesson) return;
+    if (pizzaCut && !bimHasHalf) {
+      onSpeak?.('Xoẹt! Bánh tách đôi rồi. Chạm một nửa đặt lên đĩa của Bim nào!', 'vi-VN');
+    } else if (bimHasHalf && quarterPicked.length === 0) {
+      onSpeak?.('Bánh này có 4 miếng. Chạm chọn sao cho cân bằng với đĩa của Bim nha!', 'vi-VN');
+    } else if (bimHasHalf && quarterPicked.length === 2) {
+      playBalanceChime();
+      onSpeak?.('Keng! Hai đĩa cân bằng rồi! Một phần hai bằng hệt hai phần tư!', 'vi-VN');
+    } else if (bimHasHalf && quarterPicked.length > 2) {
+      onSpeak?.('Hơi nhiều hơn rồi! Chạm bớt một miếng cho cân bằng nhé!', 'vi-VN');
     }
-  }, [stepIdx]);
+  }, [unlocked, isAppleLesson, pizzaCut, bimHasHalf, quarterPicked.length]);
 
-  return (
-    <div className="bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-5 sm:p-6 space-y-5 animate-pop">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-black">
+  function handleTapRedApple(idx: number) {
+    if (idx !== redCounted) return;
+    const next = redCounted + 1;
+    setRedCounted(next);
+    setLastPopIdx(idx);
+    playPopSound(next);
+    onSpeak?.(COUNT_WORDS[next - 1] || String(next), 'vi-VN');
+  }
+
+  function handleTapGreenApple(idx: number) {
+    if (redCounted < 4 || idx !== greenAdded) return;
+    const next = greenAdded + 1;
+    const total = 4 + next;
+    setGreenAdded(next);
+    setBasketAnimKey((k) => k + 1);
+    setLastPopIdx(4 + idx);
+    playBasketDropSound();
+    onSpeak?.(COUNT_WORDS[total - 1] || String(total), 'vi-VN');
+  }
+
+  function handleCutPizza() {
+    if (pizzaCut) return;
+    playSliceSound();
+    setPizzaCut(true);
+  }
+
+  function handlePickBimHalf() {
+    if (!pizzaCut || bimHasHalf) return;
+    playBasketDropSound();
+    setBimHasHalf(true);
+  }
+
+  function handleToggleQuarter(qIdx: number) {
+    if (!bimHasHalf) return;
+    setQuarterPicked((prev) => {
+      const exists = prev.includes(qIdx);
+      const next = exists ? prev.filter((x) => x !== qIdx) : [...prev, qIdx];
+      playPopSound(next.length + 1);
+      return next;
+    });
+  }
+
+  // Gate 0: 1-tap Audio Unlock screen so mobile Safari/Chrome ALWAYS plays Bim's voice
+  if (!unlocked) {
+    return (
+      <div className="bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-6 sm:p-8 flex flex-col items-center text-center space-y-5 animate-pop">
+        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-black">
           <Sparkles className="w-3.5 h-3.5" />
           {config.title} · {config.durationLabel}
         </span>
-        <div className="flex items-center gap-1.5">
-          {config.steps.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setStepIdx(i)}
-              className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                i === stepIdx ? 'w-7 bg-teal-500' : 'w-2.5 bg-teal-200'
-              }`}
-              aria-label={`Bước ${i + 1}`}
-            />
-          ))}
-        </div>
+
+        <BimMascot
+          mood="wave"
+          size="lg"
+          line={
+            isAppleLesson
+              ? 'Chào bạn! Cùng Bim đếm táo bỏ giỏ nhé!'
+              : 'Chào bạn! Cùng Bim cắt bánh pizza công bằng nhé!'
+          }
+        />
+
+        <button
+          type="button"
+          onClick={handleUnlockAndStart}
+          className="invite-glow btn-3d btn-shine min-h-[64px] px-8 py-4 rounded-3xl bg-gradient-to-b from-teal-400 to-teal-600 border-teal-700 text-white font-black text-lg sm:text-xl inline-flex items-center gap-3 cursor-pointer shadow-lg"
+        >
+          <Volume2 className="w-7 h-7" />
+          Bắt đầu cùng Bim
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudio();
+            unlockSpeechAudio();
+            onStart();
+          }}
+          className="text-xs font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer"
+        >
+          Vào thẳng bài tập
+        </button>
       </div>
+    );
+  }
 
-      {/* Visual demonstration area */}
-      {config.kind === 'ten_frame_add' ? (
-        <div className="p-4 rounded-2xl bg-white border-2 border-amber-200/80 flex flex-col items-center gap-3">
-          <div className="grid grid-cols-5 gap-2 p-2.5 rounded-2xl bg-[#FAF8F5] border-2 border-teal-200">
-            {Array.from({ length: 10 }, (_, idx) => {
-              const showRed = idx < 4;
-              const showGreen = current.visualState !== 'step1' && idx >= 4 && idx < 7;
-              return (
-                <div
-                  key={idx}
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white border-2 border-slate-200 flex items-center justify-center relative"
-                >
-                  {showRed && <ItemSvg kind="apple_red" />}
-                  {showGreen && <ItemSvg kind="apple_green" />}
-                  {(showRed || showGreen) && (
-                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-black flex items-center justify-center">
-                      {idx + 1}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {current.visualState === 'step3' && (
-            <div className="px-5 py-2 rounded-2xl bg-amber-100 border-2 border-amber-300 text-2xl font-black text-amber-900">
-              4 + 3 = 7
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="p-4 rounded-2xl bg-white border-2 border-violet-200/80 flex flex-col items-center gap-3">
-          <svg viewBox="0 0 320 130" className="w-full max-w-sm h-auto">
-            {/* Bar 1: 1/2 */}
-            <text x="10" y="22" className="fill-slate-700 text-[13px] font-black">1/2</text>
-            {[0, 1].map((i) => (
-              <rect
-                key={i}
-                x={48 + i * 124}
-                y={8}
-                width={124}
-                height={36}
-                rx={4}
-                fill={i === 0 ? '#14B8A6' : '#FFFFFF'}
-                stroke="#0F766E"
-                strokeWidth="2.5"
-              />
-            ))}
+  const scaleTiltDeg = !bimHasHalf
+    ? 0
+    : quarterPicked.length < 2
+    ? -10 + quarterPicked.length * 4
+    : quarterPicked.length === 2
+    ? 0
+    : 8;
 
-            {/* Bar 2: 2/4 */}
-            {current.visualState !== 'step1' && (
-              <>
-                <text x="10" y="88" className="fill-slate-700 text-[13px] font-black">2/4</text>
-                {[0, 1, 2, 3].map((i) => (
-                  <rect
-                    key={i}
-                    x={48 + i * 62}
-                    y={70}
-                    width={62}
-                    height={36}
-                    rx={4}
-                    fill={i < 2 ? '#F59E0B' : '#FFFFFF'}
-                    stroke="#B45309"
-                    strokeWidth="2.5"
-                  />
-                ))}
-              </>
-            )}
-
-            {/* Dashed alignment guide */}
-            {current.visualState === 'step3' && (
-              <>
-                <line x1="172" y1="4" x2="172" y2="112" stroke="#E11D48" strokeWidth="2.5" strokeDasharray="6 4" />
-                <text x="172" y="126" textAnchor="middle" className="fill-rose-600 text-[13px] font-black">
-                  1/2 = 2/4 (bằng hệt nhau!)
-                </text>
-              </>
-            )}
-          </svg>
-        </div>
-      )}
-
-      <BimMascot mood={current.bimMood} line={current.caption} />
-
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+  return (
+    <div className="bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-4 sm:p-6 space-y-4 animate-pop">
+      {/* Top minimal bar: title + big speaker replay */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-black">
+          <Sparkles className="w-3.5 h-3.5" />
+          {isAppleLesson ? 'Nhiệm vụ: Giỏ táo của Bim' : 'Nhiệm vụ: Chia pizza công bằng'}
+        </span>
         {onSpeak && (
           <button
             type="button"
-            onClick={() => onSpeak(current.caption, 'vi-VN')}
-            className="min-h-[52px] px-4 py-2.5 rounded-2xl bg-white border-2 border-teal-300 text-teal-800 font-black text-sm inline-flex items-center gap-2 cursor-pointer"
+            onClick={() => onSpeak(activeBimLine, 'vi-VN')}
+            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white border-2 border-teal-300 text-teal-800 font-black text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
           >
             <Volume2 className="w-5 h-5" />
             Nghe lại
           </button>
         )}
+      </div>
 
-        <div className="flex items-center gap-2 ml-auto">
-          {stepIdx < config.steps.length - 1 ? (
-            <button
-              type="button"
-              onClick={() => setStepIdx((s) => s + 1)}
-              className="min-h-[56px] px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-black text-base inline-flex items-center gap-2 cursor-pointer"
+      {/* Main interactive stage */}
+      {isAppleLesson ? (
+        <div className="p-4 rounded-2xl bg-white border-2 border-amber-200/90 flex flex-col items-center gap-4">
+          {/* 10-frame Apple Basket */}
+          <div
+            key={`basket-${basketAnimKey}`}
+            className={`grid grid-cols-5 gap-2 p-3 rounded-2xl bg-amber-50/70 border-2 border-amber-300 ${
+              basketAnimKey > 0 ? 'basket-jiggle' : ''
+            }`}
+          >
+            {Array.from({ length: 10 }, (_, idx) => {
+              const isRedSlot = idx < 4;
+              const isRedTapped = isRedSlot && idx < redCounted;
+              const isNextRed = isRedSlot && idx === redCounted;
+              const isGreenInBasket = idx >= 4 && idx < 4 + greenAdded;
+
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={!isNextRed}
+                  onClick={() => handleTapRedApple(idx)}
+                  aria-label={isNextRed ? `Chạm quả táo số ${idx + 1}` : `Ô ${idx + 1}`}
+                  className={`w-13 h-13 sm:w-15 sm:h-15 rounded-xl border-2 flex items-center justify-center relative transition-all ${
+                    isNextRed
+                      ? 'bg-rose-50 border-teal-500 invite-glow cursor-pointer'
+                      : isRedTapped || isGreenInBasket
+                      ? 'bg-white border-amber-300'
+                      : 'bg-white/70 border-slate-200'
+                  } ${lastPopIdx === idx ? 'apple-bounce' : ''}`}
+                >
+                  {isRedSlot && (
+                    <div className={isRedTapped ? 'opacity-100 scale-105' : 'opacity-65'}>
+                      <ItemSvg kind="apple_red" />
+                    </div>
+                  )}
+                  {isGreenInBasket && <ItemSvg kind="apple_green" />}
+                  {(isRedTapped || isGreenInBasket) && (
+                    <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-teal-600 text-white text-xs font-black flex items-center justify-center shadow-xs">
+                      {idx + 1}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Green apples tray waiting to be tapped into the basket */}
+          {redCounted >= 4 && !appleDone && (
+            <div className="flex items-center gap-3 p-3 rounded-2xl bg-emerald-50 border-2 border-dashed border-emerald-300">
+              <span className="text-xs font-black text-emerald-800">Chạm bỏ vào giỏ:</span>
+              {[0, 1, 2].map((gIdx) => {
+                const used = gIdx < greenAdded;
+                const isNextGreen = gIdx === greenAdded;
+                return (
+                  <button
+                    key={gIdx}
+                    type="button"
+                    disabled={!isNextGreen}
+                    onClick={() => handleTapGreenApple(gIdx)}
+                    aria-label={`Thêm táo xanh ${gIdx + 1}`}
+                    className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center transition-all ${
+                      used
+                        ? 'opacity-20 scale-75 bg-white border-slate-200'
+                        : isNextGreen
+                        ? 'bg-white border-emerald-500 invite-glow cursor-pointer'
+                        : 'bg-white border-emerald-200 opacity-80'
+                    }`}
+                  >
+                    <ItemSvg kind="apple_green" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Live equation badge */}
+          <div className="flex items-center gap-2 text-xl sm:text-2xl font-black">
+            <span className="px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 border border-rose-200">
+              {redCounted}
+            </span>
+            <span className="text-slate-500">+</span>
+            <span className="px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200">
+              {greenAdded}
+            </span>
+            <span className="text-slate-500">=</span>
+            <span
+              className={`px-4 py-1.5 rounded-xl border-2 transition-all ${
+                appleDone
+                  ? 'bg-amber-100 text-amber-900 border-amber-400 scale-110'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
             >
-              Xem tiếp ({stepIdx + 1}/{config.steps.length})
-            </button>
+              {appleDone ? '7' : redCounted + greenAdded}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-2xl bg-white border-2 border-violet-200/90 flex flex-col items-center gap-4">
+          {!bimHasHalf ? (
+            <div className="flex flex-col items-center gap-3 w-full">
+              {/* Interactive whole/halved pizza */}
+              <div
+                onPointerDown={(e) => setSwipeStartX(e.clientX)}
+                onPointerUp={(e) => {
+                  if (swipeStartX !== null && Math.abs(e.clientX - swipeStartX) > 20) {
+                    handleCutPizza();
+                  }
+                  setSwipeStartX(null);
+                }}
+                className="relative flex items-center justify-center gap-3 py-2 select-none"
+              >
+                <button
+                  type="button"
+                  onClick={pizzaCut ? handlePickBimHalf : handleCutPizza}
+                  className={`relative cursor-pointer transition-transform active:scale-95 ${
+                    pizzaCut ? 'invite-glow rounded-full p-1' : ''
+                  }`}
+                  aria-label={pizzaCut ? 'Chọn nửa bánh cho Bim' : 'Cắt đôi bánh pizza'}
+                >
+                  <svg viewBox="0 0 180 140" className="w-56 sm:w-64 h-auto">
+                    {/* Left half */}
+                    <g transform={pizzaCut ? 'translate(-8, 0)' : 'translate(0, 0)'} className="transition-all duration-300">
+                      <path d="M 90 15 A 55 55 0 0 0 90 125 Z" fill="#FDE68A" stroke="#D97706" strokeWidth="5" />
+                      <circle cx="65" cy="52" r="7" fill="#EF4444" />
+                      <circle cx="56" cy="82" r="6" fill="#EF4444" />
+                      <circle cx="76" cy="98" r="5.5" fill="#16A34A" />
+                    </g>
+                    {/* Right half */}
+                    <g transform={pizzaCut ? 'translate(8, 0)' : 'translate(0, 0)'} className="transition-all duration-300">
+                      <path d="M 90 15 A 55 55 0 0 1 90 125 Z" fill="#FDE68A" stroke="#D97706" strokeWidth="5" />
+                      <circle cx="114" cy="52" r="7" fill="#EF4444" />
+                      <circle cx="122" cy="82" r="6" fill="#EF4444" />
+                      <circle cx="105" cy="96" r="5.5" fill="#16A34A" />
+                    </g>
+                    {/* Glowing dashed cut line */}
+                    {!pizzaCut && (
+                      <line
+                        x1="90"
+                        y1="6"
+                        x2="90"
+                        y2="134"
+                        stroke="#0D9488"
+                        strokeWidth="4"
+                        strokeDasharray="7 5"
+                      />
+                    )}
+                  </svg>
+                </button>
+              </div>
+
+              {!pizzaCut ? (
+                <button
+                  type="button"
+                  onClick={handleCutPizza}
+                  className="invite-glow min-h-[52px] px-6 py-2.5 rounded-2xl bg-teal-600 text-white font-black text-base inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Scissors className="w-5 h-5" />
+                  Cắt đôi bánh!
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handlePickBimHalf}
+                  className="invite-glow min-h-[52px] px-6 py-2.5 rounded-2xl bg-amber-500 text-white font-black text-base inline-flex items-center gap-2 cursor-pointer"
+                >
+                  Đặt 1/2 lên đĩa của Bim
+                </button>
+              )}
+            </div>
           ) : (
-            <button
-              type="button"
-              onClick={onStart}
-              className="min-h-[56px] px-7 py-3 rounded-2xl bg-[#F97316] hover:bg-[#EA580C] text-white font-black text-base inline-flex items-center gap-2 cursor-pointer shadow-sm"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              {config.ctaLabel}
-            </button>
+            <div className="w-full flex flex-col items-center gap-4">
+              {/* Interactive Balance Scale */}
+              <div className="w-full max-w-sm flex flex-col items-center">
+                <div
+                  className="w-full flex items-end justify-between px-4 transition-transform duration-300"
+                  style={{ transform: `rotate(${scaleTiltDeg}deg)` }}
+                >
+                  {/* Left Plate: Bim's 1/2 */}
+                  <div className="flex flex-col items-center gap-1">
+                    <div className="w-24 h-16 rounded-2xl bg-teal-50 border-2 border-teal-400 flex items-center justify-center">
+                      <svg viewBox="0 0 80 80" className="w-14 h-14">
+                        <path d="M 40 10 A 30 30 0 0 0 40 70 Z" fill="#14B8A6" stroke="#0F766E" strokeWidth="3" />
+                        <path d="M 40 10 A 30 30 0 0 1 40 70 Z" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="2" />
+                      </svg>
+                    </div>
+                    <span className="text-xs font-black text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full">
+                      Đĩa Bim: 1/2
+                    </span>
+                  </div>
+
+                  {/* Right Plate: Kid's quarters */}
+                  <div className="flex flex-col items-center gap-1">
+                    <div
+                      className={`w-24 h-16 rounded-2xl border-2 flex items-center justify-center transition-colors ${
+                        pizzaBalanced
+                          ? 'bg-amber-100 border-amber-500 shadow-md'
+                          : 'bg-amber-50 border-amber-300'
+                      }`}
+                    >
+                      <svg viewBox="0 0 80 80" className="w-14 h-14">
+                        {[
+                          'M 40 40 L 40 10 A 30 30 0 0 0 10 40 Z',
+                          'M 40 40 L 10 40 A 30 30 0 0 0 40 70 Z',
+                          'M 40 40 L 40 70 A 30 30 0 0 0 70 40 Z',
+                          'M 40 40 L 70 40 A 30 30 0 0 0 40 10 Z',
+                        ].map((d, i) => (
+                          <path
+                            key={i}
+                            d={d}
+                            fill={quarterPicked.includes(i) ? '#F59E0B' : '#FFFFFF'}
+                            stroke="#B45309"
+                            strokeWidth="2.2"
+                          />
+                        ))}
+                      </svg>
+                    </div>
+                    <span className="text-xs font-black text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                      Đĩa bạn: {quarterPicked.length}/4
+                    </span>
+                  </div>
+                </div>
+                {/* Balance beam */}
+                <div className="w-56 h-2 rounded-full bg-slate-400 mt-1" />
+                <div className="w-0 h-0 border-l-[14px] border-r-[14px] border-b-[18px] border-l-transparent border-r-transparent border-b-slate-500" />
+              </div>
+
+              {/* 4 clickable pizza slices */}
+              <div className="flex items-center gap-2.5 flex-wrap justify-center">
+                {[0, 1, 2, 3].map((qIdx) => {
+                  const picked = quarterPicked.includes(qIdx);
+                  const invite = !pizzaBalanced && !picked && quarterPicked.length < 2 && qIdx === quarterPicked.length;
+                  return (
+                    <button
+                      key={qIdx}
+                      type="button"
+                      onClick={() => handleToggleQuarter(qIdx)}
+                      className={`min-w-[64px] min-h-[56px] px-3 py-2 rounded-2xl border-2 font-black text-sm cursor-pointer transition-all active:scale-95 ${
+                        picked
+                          ? 'bg-amber-400 border-amber-600 text-white shadow-sm'
+                          : invite
+                          ? 'bg-amber-50 border-teal-500 text-amber-900 invite-glow'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      🍕 Miếng {qIdx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {pizzaBalanced && (
+                <div className="px-5 py-2 rounded-2xl bg-amber-100 border-2 border-amber-400 text-xl font-black text-amber-900 animate-pop">
+                  ✨ 1/2 = 2/4 (Cân bằng hệt nhau!)
+                </div>
+              )}
+            </div>
           )}
         </div>
+      )}
+
+      <BimMascot
+        mood={activeBimMood}
+        line={activeBimLine}
+        isSpeaking={isSpeaking}
+        onReplay={onSpeak ? () => onSpeak(activeBimLine, 'vi-VN') : undefined}
+      />
+
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <button
+          type="button"
+          onClick={() => {
+            setRedCounted(0);
+            setGreenAdded(0);
+            setPizzaCut(false);
+            setBimHasHalf(false);
+            setQuarterPicked([]);
+            playPopSound(1);
+          }}
+          className="min-h-[48px] px-4 py-2 rounded-2xl bg-white border border-slate-200 text-slate-600 font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <RotateCcw className="w-4 h-4" />
+          Chơi lại màn giảng
+        </button>
+
+        <button
+          type="button"
+          onClick={onStart}
+          className={`min-h-[56px] px-7 py-3 rounded-2xl font-black text-base inline-flex items-center gap-2 cursor-pointer shadow-sm ml-auto transition-all ${
+            (isAppleLesson && appleDone) || (!isAppleLesson && pizzaBalanced)
+              ? 'invite-glow bg-[#F97316] hover:bg-[#EA580C] text-white'
+              : 'bg-teal-600 hover:bg-teal-700 text-white'
+          }`}
+        >
+          <Play className="w-5 h-5 fill-current" />
+          {config.ctaLabel}
+        </button>
       </div>
     </div>
   );

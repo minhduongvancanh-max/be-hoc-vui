@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import { Lesson, Question } from '../types';
 import { SUBJECTS } from '../data/curriculum';
-import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
-import { speakText, stopSpeaking } from '../utils/speech';
+import { playCorrectSound, playGentleBoong, playSuccessFanfare, playWrongSound, unlockAudio } from '../utils/sound';
+import { speakText, stopSpeaking, unlockSpeechAudio } from '../utils/speech';
 import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
@@ -96,6 +96,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // Audio, Mic Speaking & Scratchpad states
   const [autoRead, setAutoRead] = useState<boolean>(lesson.grade <= 2);
   const [speakingMode, setSpeakingMode] = useState<'normal' | 'slow' | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [showScratchpad, setShowScratchpad] = useState(false);
   const [listening, setListening] = useState(false);
   const [spokenResult, setSpokenResult] = useState<{ text: string; matched: boolean } | null>(null);
@@ -184,13 +185,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   function speak(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN', customRate?: number) {
     const mode = customRate && customRate < 0.8 ? 'slow' : 'normal';
     setSpeakingMode(mode);
+    setIsSpeaking(true);
     audioPlayedRef.current = true;
     const estMs = Math.min(8000, Math.max(1200, text.length * 45));
     audioDurationMsRef.current += estMs;
-    speakText(text, lang, customRate ?? (lang === 'en-US' ? 0.92 : 0.98));
-    window.setTimeout(() => {
-      setSpeakingMode((prev) => (prev === mode ? null : prev));
-    }, 1800);
+    speakText(text, lang, customRate ?? (lang === 'en-US' ? 0.92 : 0.98), {
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setSpeakingMode((prev) => (prev === mode ? null : prev));
+      },
+    });
   }
 
   function markInteraction(isVisual = false) {
@@ -478,13 +483,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       if (scaffoldUsedRef.current) {
         setSelfCorrectedBadge(true);
         setBimFeedback({ mood: 'clap', line: BIM_LINES.selfCorrected });
+        if (autoRead) speak(BIM_LINES.selfCorrected, 'vi-VN');
       } else if (currentQ.isReviewQuestion) {
         setBimFeedback({ mood: 'clap', line: BIM_LINES.reviewDone });
+        if (autoRead) speak(BIM_LINES.reviewDone, 'vi-VN');
       } else if (currentQ.skillId) {
+        const line = BIM_LINES.correct[currentIdx % BIM_LINES.correct.length];
         setBimFeedback({
           mood: 'clap',
-          line: BIM_LINES.correct[currentIdx % BIM_LINES.correct.length],
+          line,
         });
+        if (autoRead) speak(line, 'vi-VN');
       }
       if (lesson.isReview && onResolveWrong) {
         onResolveWrong(currentQ.id);
@@ -492,16 +501,21 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     } else {
       setCombo(0);
       setShakeWrongKey((k) => k + 1);
-      playWrongSound();
       if (currentQ.scaffoldQuestion && !scaffoldUsedRef.current) {
+        playGentleBoong();
         scaffoldUsedRef.current = true;
         setScaffoldMode(true);
         setScaffoldSelected('');
         setScaffoldChecked(false);
         setScaffoldCorrect(false);
         setBimFeedback({ mood: 'encourage', line: BIM_LINES.scaffoldStart });
+        if (autoRead) speak(BIM_LINES.scaffoldStart, 'vi-VN');
       } else if (currentQ.skillId) {
+        playGentleBoong();
         setBimFeedback({ mood: 'encourage', line: BIM_LINES.wrongGentle });
+        if (autoRead) speak(BIM_LINES.wrongGentle, 'vi-VN');
+      } else {
+        playWrongSound();
       }
       if (!lesson.isReview && onWrongAnswer) {
         onWrongAnswer(currentQ);
@@ -620,6 +634,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           config={lesson.microLesson}
           onStart={startQuiz}
           onSpeak={(text, lang) => speak(text, lang)}
+          isSpeaking={isSpeaking}
         />
       ) : stage === 'intro' && (
         <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
@@ -641,9 +656,24 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </div>
 
           <div className={`rounded-2xl p-5 border ${subjectMeta.accentBg} ${subjectMeta.accentBorder} space-y-3`}>
-            <div className="flex items-center gap-2 font-extrabold text-slate-800">
-              <Sparkles className={`w-5 h-5 ${subjectMeta.accentText}`} />
-              <span>{lesson.isExam ? 'Lưu ý trước khi làm bài thi' : 'Ghi nhớ nhanh trước khi làm bài'}</span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 font-extrabold text-slate-800">
+                <Sparkles className={`w-5 h-5 ${subjectMeta.accentText}`} />
+                <span>{lesson.isExam ? 'Lưu ý trước khi làm bài thi' : 'Ghi nhớ nhanh trước khi làm bài'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  unlockSpeechAudio();
+                  const script = `${lesson.title}. ${lesson.keyPoints.join('. ')}`;
+                  speak(script, 'vi-VN');
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-2xl bg-white border-2 border-teal-300 text-teal-800 font-black text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer shadow-2xs active:scale-95"
+              >
+                <Volume2 className="w-4 h-4" />
+                {isSpeaking ? 'Đang giảng...' : 'Nghe giảng bài'}
+              </button>
             </div>
             <ul className="space-y-2.5">
               {lesson.keyPoints.map((point, idx) => (
@@ -875,7 +905,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             />
 
             {bimFeedback && (
-              <BimMascot mood={bimFeedback.mood} line={bimFeedback.line} size="sm" />
+              <BimMascot
+                mood={bimFeedback.mood}
+                line={bimFeedback.line}
+                size="sm"
+                isSpeaking={isSpeaking}
+                onReplay={() => speak(bimFeedback.line, 'vi-VN')}
+              />
             )}
 
             {selfCorrectedBadge && isChecked && isCorrect && (

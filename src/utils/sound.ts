@@ -75,6 +75,68 @@ export function playWrongSound() {
   playTone(210, 0.2, 0.1, 'sine', 0.1);
 }
 
+export function unlockAudio() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Ignore audio unlock errors on restricted devices
+  }
+}
+
+export function playPopSound(step = 1) {
+  if (!isSoundEnabled()) return;
+  const baseFreq = 420 + Math.min(8, Math.max(0, step - 1)) * 55;
+  playTone(baseFreq, 0.09, 0, 'sine', 0.16);
+  playTone(baseFreq * 1.35, 0.08, 0.04, 'triangle', 0.12);
+}
+
+export function playBasketDropSound() {
+  if (!isSoundEnabled()) return;
+  playTone(330, 0.09, 0, 'triangle', 0.16);
+  playTone(495, 0.14, 0.06, 'sine', 0.15);
+}
+
+export function playSliceSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(920, now);
+  osc.frequency.exponentialRampToValueAtTime(240, now + 0.14);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.09, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.16);
+}
+
+export function playBalanceChime() {
+  if (!isSoundEnabled()) return;
+  playTone(587.33, 0.14, 0, 'triangle', 0.16);
+  playTone(783.99, 0.16, 0.1, 'triangle', 0.16);
+  playTone(1174.66, 0.28, 0.2, 'sine', 0.17);
+}
+
+export function playGentleBoong() {
+  if (!isSoundEnabled()) return;
+  playTone(320, 0.18, 0, 'sine', 0.11);
+  playTone(290, 0.22, 0.12, 'sine', 0.09);
+}
+
 export function playSuccessFanfare() {
   if (!isSoundEnabled()) return;
   playTone(523.25, 0.14, 0, 'triangle', 0.15); // C5

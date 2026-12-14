@@ -1,5 +1,32 @@
 // Reliable natural TTS player (uses /api/tts MP3 first, falls back to Web Speech API)
 let currentAudio: HTMLAudioElement | null = null;
+let currentOnEnd: (() => void) | null = null;
+
+export interface SpeakOptions {
+  onStart?: () => void;
+  onEnd?: () => void;
+}
+
+export function unlockSpeechAudio() {
+  if (typeof window === 'undefined') return;
+  try {
+    // Prime HTML5 Audio on iOS Safari / Android Chrome inside a user gesture
+    const silent = new Audio(
+      'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA'
+    );
+    silent.volume = 0.01;
+    silent.play().catch(() => {});
+  } catch {
+    // Ignore
+  }
+  try {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+    }
+  } catch {
+    // Ignore
+  }
+}
 
 export function stopSpeaking() {
   if (currentAudio) {
@@ -9,6 +36,11 @@ export function stopSpeaking() {
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
+  }
+  if (currentOnEnd) {
+    const cb = currentOnEnd;
+    currentOnEnd = null;
+    cb();
   }
 }
 
@@ -30,8 +62,16 @@ function splitChunks(text: string, maxLen = 175): string[] {
   return chunks.length ? chunks : [clean.slice(0, maxLen)];
 }
 
-function fallbackBrowserSpeak(text: string, lang: 'vi-VN' | 'en-US', rate: number) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+function fallbackBrowserSpeak(
+  text: string,
+  lang: 'vi-VN' | 'en-US',
+  rate: number,
+  options?: SpeakOptions
+) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    options?.onEnd?.();
+    return;
+  }
   window.speechSynthesis.cancel();
   // Delay 60ms after cancel() to avoid Chrome's well-known silent-speak bug
   window.setTimeout(() => {
@@ -42,6 +82,15 @@ function fallbackBrowserSpeak(text: string, lang: 'vi-VN' | 'en-US', rate: numbe
     const prefix = lang.slice(0, 2).toLowerCase();
     const matched = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
     if (matched) utter.voice = matched;
+    utter.onstart = () => options?.onStart?.();
+    utter.onend = () => {
+      currentOnEnd = null;
+      options?.onEnd?.();
+    };
+    utter.onerror = () => {
+      currentOnEnd = null;
+      options?.onEnd?.();
+    };
     window.speechSynthesis.speak(utter);
   }, 60);
 }
@@ -49,7 +98,8 @@ function fallbackBrowserSpeak(text: string, lang: 'vi-VN' | 'en-US', rate: numbe
 export async function speakText(
   text: string,
   lang: 'vi-VN' | 'en-US' = 'vi-VN',
-  rate = 0.96
+  rate = 0.96,
+  options?: SpeakOptions
 ): Promise<void> {
   const clean = String(text || '').trim();
   if (!clean) return;
@@ -58,13 +108,24 @@ export async function speakText(
 
   const shortLang = lang.startsWith('en') ? 'en' : 'vi';
   const chunks = splitChunks(clean, 175);
+  currentOnEnd = options?.onEnd || null;
 
   const playChunk = (index: number) => {
-    if (index >= chunks.length) return;
+    if (index >= chunks.length) {
+      currentAudio = null;
+      const cb = currentOnEnd;
+      currentOnEnd = null;
+      cb?.();
+      return;
+    }
     const url = `/api/tts?lang=${shortLang}&q=${encodeURIComponent(chunks[index])}`;
     const audio = new Audio(url);
     audio.playbackRate = Math.min(1.5, Math.max(0.6, rate));
     currentAudio = audio;
+
+    if (index === 0) {
+      audio.onplay = () => options?.onStart?.();
+    }
 
     audio.onended = () => {
       if (currentAudio === audio) {
@@ -75,14 +136,14 @@ export async function speakText(
     audio.onerror = () => {
       if (currentAudio === audio) {
         currentAudio = null;
-        fallbackBrowserSpeak(chunks.slice(index).join(' '), lang, rate);
+        fallbackBrowserSpeak(chunks.slice(index).join(' '), lang, rate, options);
       }
     };
 
     audio.play().catch(() => {
       if (currentAudio === audio) {
         currentAudio = null;
-        fallbackBrowserSpeak(chunks.slice(index).join(' '), lang, rate);
+        fallbackBrowserSpeak(chunks.slice(index).join(' '), lang, rate, options);
       }
     });
   };
