@@ -111,12 +111,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
           </div>
         </div>
 
-        {/* Center Cute Companion Preview */}
+        {/* Center Glossy 3D App Logo */}
         <div className="relative z-10 flex justify-center my-4">
-          <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-[2.25rem] overflow-hidden border-4 border-white shadow-xl animate-float">
+          <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-[2.5rem] overflow-hidden border-[5px] border-white shadow-2xl animate-float bg-sky-200">
             <img
-              src="/images/hero-study.jpg"
-              alt="Bé Học Vui"
+              src="/images/app-logo.jpg"
+              alt="Logo Bé Học Vui"
               className="w-full h-full object-cover"
             />
           </div>

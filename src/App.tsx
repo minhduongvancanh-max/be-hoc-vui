@@ -38,7 +38,7 @@ import { EyeCareModal } from './components/EyeCareModal';
 import { SagaMap } from './components/SagaMap';
 import { CarryMathModal } from './components/CarryMathModal';
 import { ConfettiBurst } from './components/ConfettiBurst';
-import { isSoundEnabled, playSuccessFanfare, setSoundEnabled } from './utils/sound';
+import { isSoundEnabled, playClickSound, playSuccessFanfare, setSoundEnabled } from './utils/sound';
 
 type NavTab = 'map' | 'practice' | 'advanced' | 'rewards' | 'parent';
 
@@ -95,6 +95,18 @@ export function App() {
 
   useEffect(() => {
     loadSession();
+  }, []);
+
+  // Play a cheerful bubbly pop sound on every button tap (respecting mute toggle)
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button');
+      if (!btn || btn.disabled) return;
+      playClickSound();
+    };
+    document.addEventListener('click', handleGlobalClick, true);
+    return () => document.removeEventListener('click', handleGlobalClick, true);
   }, []);
 
   useEffect(() => {

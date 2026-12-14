@@ -99,6 +99,36 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'behocvui-api' });
 });
 
+// Natural Text-to-Speech proxy (Vietnamese & English) so audio works reliably on every PC/Tablet/Phone
+app.get('/api/tts', async (req, res) => {
+  try {
+    const rawText = String(req.query.q || '').trim().slice(0, 220);
+    const lang = String(req.query.lang || 'vi').startsWith('en') ? 'en' : 'vi';
+    if (!rawText) {
+      return res.status(400).json({ error: 'Missing text' });
+    }
+
+    const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(rawText)}`;
+    const upstream = await fetch(ttsUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36',
+      },
+    });
+
+    if (!upstream.ok) {
+      return res.status(502).json({ error: 'TTS upstream unavailable' });
+    }
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(buf);
+  } catch (err) {
+    console.error('TTS error:', err);
+    res.status(502).json({ error: 'TTS failed' });
+  }
+});
+
 app.post('/api/auth/register', (req, res) => {
   try {
     const { username, password, childName, grade = 1, avatar = '🐼', parentPin = '1234' } = req.body || {};

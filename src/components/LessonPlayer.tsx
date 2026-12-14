@@ -17,6 +17,7 @@ import {
 import { Lesson, Question } from '../types';
 import { SUBJECTS } from '../data/curriculum';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
+import { speakText, stopSpeaking } from '../utils/speech';
 import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
@@ -118,9 +119,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   useEffect(() => {
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeaking();
     };
   }, []);
 
@@ -148,12 +147,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   }, [currentQ]);
 
   function speak(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN', customRate?: number) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang;
-    utter.rate = customRate ?? (lang === 'en-US' ? 0.88 : 0.94);
-    window.speechSynthesis.speak(utter);
+    speakText(text, lang, customRate ?? (lang === 'en-US' ? 0.92 : 0.98));
   }
 
   // Auto-read question aloud for Grades 1-2 (or whenever toggled on)
@@ -343,9 +337,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   }
 
   async function nextStep() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeaking();
 
     if (currentIdx + 1 < lesson.questions.length) {
       setCurrentIdx((i) => i + 1);

@@ -43,6 +43,26 @@ function playTone(freq: number, duration: number, startOffset = 0, type: Oscilla
   osc.stop(now + duration + 0.02);
 }
 
+export function playClickSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  // Cute Candy-Crush style bubbly pop (pitch sweeps up quickly)
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(760, now + 0.065);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.11, now + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.08);
+}
+
 export function playCorrectSound() {
   if (!isSoundEnabled()) return;
   playTone(587.33, 0.12, 0, 'triangle', 0.16); // D5
