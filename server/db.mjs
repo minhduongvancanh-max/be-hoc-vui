@@ -12,7 +12,7 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const dbPath = path.join(dataDir, 'behocvui.db');
+const dbPath = process.env.BEHOCVUI_DB_PATH || path.join(dataDir, 'behocvui.db');
 export const db = new DatabaseSync(dbPath);
 
 db.exec(`
@@ -124,6 +124,88 @@ db.exec(`
     question_json TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (profile_id, question_id),
+    FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS attempt_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_event_id TEXT NOT NULL UNIQUE,
+    profile_id INTEGER NOT NULL,
+    session_id TEXT NOT NULL,
+    lesson_id TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    question_version TEXT NOT NULL DEFAULT 'v1',
+    skill_id TEXT NOT NULL DEFAULT 'unclassified',
+    subject TEXT NOT NULL,
+    grade INTEGER NOT NULL,
+    difficulty INTEGER NOT NULL DEFAULT 1,
+    question_type TEXT NOT NULL,
+    attempt_index INTEGER NOT NULL DEFAULT 1,
+    is_first_attempt INTEGER NOT NULL DEFAULT 1,
+    is_review INTEGER NOT NULL DEFAULT 0,
+    review_stage INTEGER NOT NULL DEFAULT 0,
+    is_scaffold INTEGER NOT NULL DEFAULT 0,
+    parent_attempt_id INTEGER,
+    selected_answer TEXT NOT NULL,
+    selected_option_index INTEGER,
+    is_correct INTEGER NOT NULL,
+    error_tag TEXT,
+    answer_change_count INTEGER NOT NULL DEFAULT 0,
+    visual_interaction_count INTEGER NOT NULL DEFAULT 0,
+    hint_level_used INTEGER NOT NULL DEFAULT 0,
+    scaffold_used INTEGER NOT NULL DEFAULT 0,
+    scaffold_result TEXT,
+    audio_played INTEGER NOT NULL DEFAULT 0,
+    audio_duration_ms INTEGER NOT NULL DEFAULT 0,
+    question_shown_at TEXT NOT NULL,
+    first_interaction_at TEXT,
+    answered_at TEXT NOT NULL,
+    response_time_ms INTEGER NOT NULL DEFAULT 0,
+    active_time_ms INTEGER NOT NULL DEFAULT 0,
+    guess_risk_score INTEGER NOT NULL DEFAULT 0,
+    guess_risk_level TEXT NOT NULL DEFAULT 'normal',
+    guess_reasons_json TEXT NOT NULL DEFAULT '[]',
+    guess_algorithm_version TEXT NOT NULL DEFAULT 'v1.0',
+    input_method TEXT NOT NULL DEFAULT 'tap',
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_attempt_events_profile_skill_time
+    ON attempt_events (profile_id, skill_id, answered_at);
+
+  CREATE INDEX IF NOT EXISTS idx_attempt_events_profile_session
+    ON attempt_events (profile_id, session_id);
+
+  CREATE INDEX IF NOT EXISTS idx_attempt_events_profile_question_time
+    ON attempt_events (profile_id, question_id, answered_at);
+
+  CREATE TABLE IF NOT EXISTS skill_mastery (
+    profile_id INTEGER NOT NULL,
+    skill_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'not_started',
+    evidence_count INTEGER NOT NULL DEFAULT 0,
+    distinct_question_count INTEGER NOT NULL DEFAULT 0,
+    first_attempt_count INTEGER NOT NULL DEFAULT 0,
+    first_attempt_correct_count INTEGER NOT NULL DEFAULT 0,
+    independent_correct_count INTEGER NOT NULL DEFAULT 0,
+    scaffolded_correct_count INTEGER NOT NULL DEFAULT 0,
+    last_error_tag TEXT,
+    error_counts_json TEXT NOT NULL DEFAULT '{}',
+    consecutive_independent_correct INTEGER NOT NULL DEFAULT 0,
+    consecutive_wrong INTEGER NOT NULL DEFAULT 0,
+    mastery_score REAL NOT NULL DEFAULT 0,
+    confidence TEXT NOT NULL DEFAULT 'low',
+    algorithm_version TEXT NOT NULL DEFAULT 'v1.0',
+    review_stage INTEGER NOT NULL DEFAULT 0,
+    last_practiced_at TEXT,
+    last_reviewed_at TEXT,
+    next_review_at TEXT,
+    interval_days INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    last_event_id INTEGER,
+    PRIMARY KEY (profile_id, skill_id),
     FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
   );
 `);

@@ -1,12 +1,15 @@
 import {
+  AttemptEventPayload,
   ChildProfileItem,
   Grade,
+  GuessSignalSummary,
   LessonLevel,
   LessonProgress,
   ParentReward,
   ParentSummary,
   Question,
   RewardRedemption,
+  SkillMasteryItem,
   SubjectId,
   UserProfile,
 } from './types';
@@ -199,5 +202,33 @@ export const api = {
 
   getParentSummary() {
     return request<ParentSummary>('/api/parent/summary');
+  },
+
+  recordAttempts(events: AttemptEventPayload[]) {
+    return request<{
+      ok: boolean;
+      results: {
+        deduplicated: boolean;
+        event: {
+          id: number;
+          clientEventId: string;
+          guessRiskScore: number;
+          guessRiskLevel: 'normal' | 'watch' | 'likely_guessing' | 'clear_guessing';
+          guessReasons: string[];
+        };
+        mastery: SkillMasteryItem | null;
+      }[];
+      skillMastery: SkillMasteryItem[];
+    }>('/api/attempts', {
+      method: 'POST',
+      body: JSON.stringify({ events }),
+    });
+  },
+
+  getSkillMastery() {
+    return request<{
+      skillMastery: SkillMasteryItem[];
+      guessSignals: GuessSignalSummary[];
+    }>('/api/skills/mastery');
   },
 };

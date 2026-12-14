@@ -12,6 +12,10 @@ import {
   getYesterdayStr,
   ensureDefaultRewards,
 } from './db.mjs';
+import {
+  recordAttemptEvent,
+  getParentSkillReport,
+} from './mastery.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -606,6 +610,40 @@ app.post('/api/progress/complete', authMiddleware, (req, res) => {
   });
 });
 
+// Record immutable attempt event(s) & recompute skill_mastery (supports offline batch sync)
+app.post('/api/attempts', authMiddleware, (req, res) => {
+  try {
+    const { active } = resolveActiveProfile(req);
+    const body = req.body || {};
+    const events = Array.isArray(body.events) ? body.events : [body];
+    if (events.length === 0) {
+      return res.status(400).json({ error: 'Thiếu dữ liệu lượt trả lời.' });
+    }
+
+    const results = [];
+    for (const ev of events.slice(0, 50)) {
+      if (!ev || !ev.clientEventId) continue;
+      results.push(recordAttemptEvent(db, active.id, ev));
+    }
+
+    const report = getParentSkillReport(db, active.id);
+    res.json({
+      ok: true,
+      results,
+      skillMastery: report.skillMastery,
+    });
+  } catch (err) {
+    console.error('Record attempt error:', err);
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Không thể ghi nhận lượt học.' });
+  }
+});
+
+app.get('/api/skills/mastery', authMiddleware, (req, res) => {
+  const { active } = resolveActiveProfile(req);
+  const report = getParentSkillReport(db, active.id);
+  res.json(report);
+});
+
 app.post('/api/parent/verify-pin', authMiddleware, (req, res) => {
   const { pin } = req.body || {};
   const ok = String(pin || '').trim() === String(req.user.parent_pin);
@@ -642,11 +680,15 @@ app.get('/api/parent/summary', authMiddleware, (req, res) => {
     .prepare('SELECT COALESCE(SUM(duration_seconds), 0) AS totalSec FROM activity_logs_v2 WHERE profile_id = ?')
     .get(active.id);
 
+  const skillReport = getParentSkillReport(db, active.id);
+
   res.json({
     user: sanitizeAccount(req.user, profiles, active),
     totalLessonsCompleted: progressRows.length,
     totalStudyMinutes: Math.round((totalTimeRow?.totalSec || 0) / 60),
     subjectStats,
+    skillMastery: skillReport.skillMastery,
+    guessSignals: skillReport.guessSignals,
     recentLogs: recentLogs.map((l) => ({
       id: l.id,
       lessonId: l.lesson_id,

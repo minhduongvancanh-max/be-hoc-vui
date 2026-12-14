@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 import { api, clearToken, getSavedToken, saveProfileId } from './api';
 import { allLessons, SUBJECTS } from './data/curriculum';
+import { SLICE_GRADE1_ADD10, SLICE_GRADE4_EQUIV_FRACTIONS } from './data/verticalSlices';
 import { createCarryMathLesson, createDynamicMathLesson } from './data/mathGenerator';
+import { flushAttemptQueue } from './utils/attemptQueue';
 import { createInteractivePracticeLesson, createMockExamLesson } from './data/examGenerator';
 import {
   CarryDifficulty,
@@ -102,6 +104,17 @@ export function App() {
   useEffect(() => {
     loadSession();
   }, []);
+
+  // Sync any offline queued attempt events when connection returns or user logs in
+  useEffect(() => {
+    if (!user) return;
+    void flushAttemptQueue();
+    const onOnline = () => {
+      void flushAttemptQueue();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [user?.activeProfileId]);
 
   // Play a cheerful bubbly pop sound on every button tap (respecting mute toggle)
   useEffect(() => {
@@ -565,6 +578,50 @@ export function App() {
                 </button>
               </div>
 
+              {/* Vertical Slice Demos (Phase 1 — Interactive SVG + Skill Tracking + Scaffold) */}
+              <div className="p-4 rounded-3xl bg-[#FAF8F5] border-2 border-teal-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-black uppercase">
+                      🐉 Rồng Bim · Lát cắt mẫu Pha 1
+                    </span>
+                    <h3 className="text-base font-black text-slate-800 mt-0.5">
+                      Học trực quan tương tác & Đo kỹ năng thật
+                    </h3>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDynamicMode(null);
+                      setActiveLesson(SLICE_GRADE1_ADD10);
+                    }}
+                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-teal-50 border-2 border-teal-300 text-left transition-all cursor-pointer"
+                  >
+                    <p className="text-[11px] font-black text-teal-700 uppercase">Lớp 1–2 · Khung 10 ô</p>
+                    <p className="text-sm font-black text-slate-800 mt-0.5">Cộng trong phạm vi 10</p>
+                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                      Bí kíp 10s · Chạm đếm · Câu đệm khi sai
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDynamicMode(null);
+                      setActiveLesson(SLICE_GRADE4_EQUIV_FRACTIONS);
+                    }}
+                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-violet-50 border-2 border-violet-300 text-left transition-all cursor-pointer"
+                  >
+                    <p className="text-[11px] font-black text-violet-700 uppercase">Lớp 3–5 · Thanh/Bánh SVG</p>
+                    <p className="text-sm font-black text-slate-800 mt-0.5">Phân số bằng nhau</p>
+                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                      Chạm tô màu · Chia nhỏ phần · Báo cáo kỹ năng
+                    </p>
+                  </button>
+                </div>
+              </div>
+
               <div className="space-y-3">
                 <button
                   type="button"
@@ -663,6 +720,50 @@ export function App() {
                 </div>
                 <FileCheck2 className="w-11 h-11 shrink-0" />
               </button>
+
+              {/* Vertical Slice Demos (Phase 1 — Interactive SVG + Skill Tracking + Scaffold) */}
+              <div className="p-4 rounded-3xl bg-[#FAF8F5] border-2 border-teal-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-black uppercase">
+                      🐉 Rồng Bim · Lát cắt mẫu Pha 1
+                    </span>
+                    <h3 className="text-base font-black text-slate-800 mt-0.5">
+                      Học trực quan tương tác & Đo kỹ năng thật
+                    </h3>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDynamicMode(null);
+                      setActiveLesson(SLICE_GRADE1_ADD10);
+                    }}
+                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-teal-50 border-2 border-teal-300 text-left transition-all cursor-pointer"
+                  >
+                    <p className="text-[11px] font-black text-teal-700 uppercase">Lớp 1–2 · Khung 10 ô</p>
+                    <p className="text-sm font-black text-slate-800 mt-0.5">Cộng trong phạm vi 10</p>
+                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                      Bí kíp 10s · Chạm đếm · Câu đệm khi sai
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDynamicMode(null);
+                      setActiveLesson(SLICE_GRADE4_EQUIV_FRACTIONS);
+                    }}
+                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-violet-50 border-2 border-violet-300 text-left transition-all cursor-pointer"
+                  >
+                    <p className="text-[11px] font-black text-violet-700 uppercase">Lớp 3–5 · Thanh/Bánh SVG</p>
+                    <p className="text-sm font-black text-slate-800 mt-0.5">Phân số bằng nhau</p>
+                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                      Chạm tô màu · Chia nhỏ phần · Báo cáo kỹ năng
+                    </p>
+                  </button>
+                </div>
+              </div>
 
               <div className="space-y-3">
                 {advancedLessons.map((lesson) => {

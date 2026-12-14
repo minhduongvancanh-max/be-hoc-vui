@@ -22,6 +22,14 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
 import { LuckyWheel } from './LuckyWheel';
+import {
+  BimMascot,
+  InteractiveFractionModel,
+  InteractiveTenFrame,
+  MicroLessonCard,
+} from './InteractiveSliceVisuals';
+import { BIM_LINES } from '../data/verticalSlices';
+import { createClientEventId, enqueueAndSyncAttempt } from '../utils/attemptQueue';
 
 interface LessonPlayerProps {
   lesson: Lesson;
@@ -97,6 +105,28 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const finishedRef = useRef<boolean>(false);
   const scoreRef = useRef<number>(0);
 
+  // Phase 0 telemetry & scaffold states
+  const sessionIdRef = useRef<string>(`sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  const questionShownAtRef = useRef<number>(Date.now());
+  const firstInteractionAtRef = useRef<number | null>(null);
+  const audioPlayedRef = useRef<boolean>(false);
+  const audioDurationMsRef = useRef<number>(0);
+  const visualInteractionCountRef = useRef<number>(0);
+  const answerChangeCountRef = useRef<number>(0);
+  const attemptIndexRef = useRef<number>(0);
+  const scaffoldUsedRef = useRef<boolean>(false);
+  const scaffoldPassedRef = useRef<boolean>(false);
+
+  const [scaffoldMode, setScaffoldMode] = useState(false);
+  const [scaffoldSelected, setScaffoldSelected] = useState('');
+  const [scaffoldChecked, setScaffoldChecked] = useState(false);
+  const [scaffoldCorrect, setScaffoldCorrect] = useState(false);
+  const [selfCorrectedBadge, setSelfCorrectedBadge] = useState(false);
+  const [bimFeedback, setBimFeedback] = useState<{
+    mood: 'hello' | 'clap' | 'think' | 'encourage';
+    line: string;
+  } | null>(null);
+
   const subjectMeta = SUBJECTS[lesson.subject];
   const currentQ = lesson.questions[currentIdx];
 
@@ -154,10 +184,22 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   function speak(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN', customRate?: number) {
     const mode = customRate && customRate < 0.8 ? 'slow' : 'normal';
     setSpeakingMode(mode);
+    audioPlayedRef.current = true;
+    const estMs = Math.min(8000, Math.max(1200, text.length * 45));
+    audioDurationMsRef.current += estMs;
     speakText(text, lang, customRate ?? (lang === 'en-US' ? 0.92 : 0.98));
     window.setTimeout(() => {
       setSpeakingMode((prev) => (prev === mode ? null : prev));
     }, 1800);
+  }
+
+  function markInteraction(isVisual = false) {
+    if (!firstInteractionAtRef.current) {
+      firstInteractionAtRef.current = Date.now();
+    }
+    if (isVisual) {
+      visualInteractionCountRef.current += 1;
+    }
   }
 
   // Auto-read question aloud for Grades 1-2 (or whenever toggled on)
@@ -243,6 +285,22 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setPickedIndices([]);
     setSpokenResult(null);
     setMicError('');
+    // Reset Phase 0 telemetry & scaffold states for the next question
+    questionShownAtRef.current = Date.now();
+    firstInteractionAtRef.current = null;
+    audioPlayedRef.current = false;
+    audioDurationMsRef.current = 0;
+    visualInteractionCountRef.current = 0;
+    answerChangeCountRef.current = 0;
+    attemptIndexRef.current = 0;
+    scaffoldUsedRef.current = false;
+    scaffoldPassedRef.current = false;
+    setScaffoldMode(false);
+    setScaffoldSelected('');
+    setScaffoldChecked(false);
+    setScaffoldCorrect(false);
+    setSelfCorrectedBadge(false);
+    setBimFeedback(null);
   }
 
   function startQuiz() {
@@ -260,12 +318,92 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     return val.trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
+  function checkScaffoldAnswer(opt: string) {
+    if (!currentQ?.scaffoldQuestion || scaffoldChecked) return;
+    markInteraction(false);
+    setScaffoldSelected(opt);
+    const ok = normalize(opt) === normalize(currentQ.scaffoldQuestion.correctAnswer);
+    setScaffoldCorrect(ok);
+    setScaffoldChecked(true);
+    const nowMs = Date.now();
+    const responseTimeMs = Math.max(100, nowMs - questionShownAtRef.current);
+
+    void enqueueAndSyncAttempt({
+      clientEventId: createClientEventId(),
+      sessionId: sessionIdRef.current,
+      lessonId: lesson.id,
+      questionId: `${currentQ.id}::scaffold`,
+      skillId: currentQ.skillId || 'unclassified',
+      subject: lesson.subject,
+      grade: lesson.grade,
+      difficulty: 1,
+      questionType: 'choice',
+      attemptIndex: 1,
+      isFirstAttempt: false,
+      isReview: Boolean(lesson.isReview || currentQ.isReviewQuestion),
+      isScaffold: true,
+      selectedAnswer: opt,
+      selectedOptionIndex: currentQ.scaffoldQuestion.options.indexOf(opt),
+      isCorrect: ok,
+      answerChangeCount: 0,
+      visualInteractionCount: visualInteractionCountRef.current,
+      hintLevelUsed: 1,
+      scaffoldUsed: true,
+      scaffoldResult: ok ? 'passed' : 'failed',
+      audioPlayed: audioPlayedRef.current,
+      audioDurationMs: audioDurationMsRef.current,
+      questionShownAt: new Date(questionShownAtRef.current).toISOString(),
+      firstInteractionAt: firstInteractionAtRef.current
+        ? new Date(firstInteractionAtRef.current).toISOString()
+        : null,
+      answeredAt: new Date(nowMs).toISOString(),
+      responseTimeMs,
+      activeTimeMs: Math.max(100, responseTimeMs - audioDurationMsRef.current),
+      expectedInteraction: currentQ.expectedInteraction || 'none',
+      minReadingUnits: 6,
+      inputMethod: 'tap',
+    });
+
+    if (ok) {
+      playCorrectSound();
+      scaffoldPassedRef.current = true;
+      setBimFeedback({
+        mood: 'clap',
+        line: 'Đúng rồi! Giờ quay lại chinh phục câu chính nào!',
+      });
+    } else {
+      playWrongSound();
+      setBimFeedback({
+        mood: 'encourage',
+        line: currentQ.scaffoldQuestion.hint,
+      });
+    }
+  }
+
+  function returnFromScaffoldToMain() {
+    setScaffoldMode(false);
+    setScaffoldSelected('');
+    setScaffoldChecked(false);
+    setScaffoldCorrect(false);
+    setSelectedAnswer('');
+    setIsChecked(false);
+    questionShownAtRef.current = Date.now();
+    setBimFeedback({
+      mood: 'think',
+      line: 'Giờ thử lại câu chính nhé, con làm được mà!',
+    });
+  }
+
   function checkAnswer(chosen?: string) {
     if (isChecked) return;
+    markInteraction(false);
     let answerToCheck = '';
     if (currentQ.type === 'choice') {
       answerToCheck = chosen ?? selectedAnswer;
       if (!answerToCheck.trim()) return;
+      if (selectedAnswer && selectedAnswer !== answerToCheck) {
+        answerChangeCountRef.current += 1;
+      }
       setSelectedAnswer(answerToCheck);
     } else if (currentQ.type === 'input') {
       answerToCheck = inputValue;
@@ -277,8 +415,59 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       return;
     }
 
+    attemptIndexRef.current += 1;
+    const nowMs = Date.now();
+    const responseTimeMs = Math.max(100, nowMs - questionShownAtRef.current);
+    const activeTimeMs = Math.max(100, responseTimeMs - audioDurationMsRef.current);
+
     const accepted = [currentQ.correctAnswer, ...(currentQ.acceptedAnswers || [])].map(normalize);
     const ok = accepted.includes(normalize(answerToCheck));
+    const errorTag = !ok ? currentQ.distractorErrorTags?.[answerToCheck] || null : null;
+    const optionIdx =
+      currentQ.type === 'choice' && currentQ.options ? currentQ.options.indexOf(answerToCheck) : null;
+
+    // Emit immutable Phase 0 attempt event (queued in localStorage & synced to /api/attempts)
+    void enqueueAndSyncAttempt({
+      clientEventId: createClientEventId(),
+      sessionId: sessionIdRef.current,
+      lessonId: lesson.id,
+      questionId: currentQ.id,
+      skillId: currentQ.skillId || 'unclassified',
+      subject: lesson.subject,
+      grade: lesson.grade,
+      difficulty: currentQ.difficulty || 1,
+      questionType: currentQ.type,
+      attemptIndex: attemptIndexRef.current,
+      isFirstAttempt: attemptIndexRef.current === 1,
+      isReview: Boolean(lesson.isReview || currentQ.isReviewQuestion),
+      isScaffold: false,
+      selectedAnswer: answerToCheck,
+      selectedOptionIndex: optionIdx !== null && optionIdx >= 0 ? optionIdx : null,
+      isCorrect: ok,
+      errorTag,
+      answerChangeCount: answerChangeCountRef.current,
+      visualInteractionCount: visualInteractionCountRef.current,
+      hintLevelUsed: showHint ? 1 : 0,
+      scaffoldUsed: scaffoldUsedRef.current,
+      scaffoldResult: scaffoldUsedRef.current
+        ? scaffoldPassedRef.current
+          ? 'passed'
+          : 'failed'
+        : null,
+      audioPlayed: audioPlayedRef.current,
+      audioDurationMs: audioDurationMsRef.current,
+      questionShownAt: new Date(questionShownAtRef.current).toISOString(),
+      firstInteractionAt: firstInteractionAtRef.current
+        ? new Date(firstInteractionAtRef.current).toISOString()
+        : null,
+      answeredAt: new Date(nowMs).toISOString(),
+      responseTimeMs,
+      activeTimeMs,
+      expectedInteraction: currentQ.expectedInteraction || 'none',
+      minReadingUnits: currentQ.minReadingUnits || Math.max(4, Math.round(currentQ.prompt.length / 8)),
+      inputMethod: currentQ.type === 'input' ? 'keyboard' : 'tap',
+    });
+
     setIsCorrect(ok);
     setIsChecked(true);
     if (ok) {
@@ -286,6 +475,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       setCombo((c) => c + 1);
       setScoreFlyKey((k) => k + 1);
       playCorrectSound();
+      if (scaffoldUsedRef.current) {
+        setSelfCorrectedBadge(true);
+        setBimFeedback({ mood: 'clap', line: BIM_LINES.selfCorrected });
+      } else if (currentQ.isReviewQuestion) {
+        setBimFeedback({ mood: 'clap', line: BIM_LINES.reviewDone });
+      } else if (currentQ.skillId) {
+        setBimFeedback({
+          mood: 'clap',
+          line: BIM_LINES.correct[currentIdx % BIM_LINES.correct.length],
+        });
+      }
       if (lesson.isReview && onResolveWrong) {
         onResolveWrong(currentQ.id);
       }
@@ -293,6 +493,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       setCombo(0);
       setShakeWrongKey((k) => k + 1);
       playWrongSound();
+      if (currentQ.scaffoldQuestion && !scaffoldUsedRef.current) {
+        scaffoldUsedRef.current = true;
+        setScaffoldMode(true);
+        setScaffoldSelected('');
+        setScaffoldChecked(false);
+        setScaffoldCorrect(false);
+        setBimFeedback({ mood: 'encourage', line: BIM_LINES.scaffoldStart });
+      } else if (currentQ.skillId) {
+        setBimFeedback({ mood: 'encourage', line: BIM_LINES.wrongGentle });
+      }
       if (!lesson.isReview && onWrongAnswer) {
         onWrongAnswer(currentQ);
       }
@@ -404,8 +614,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         </div>
       </div>
 
-      {/* STAGE 1: INTRO / KEY POINTS */}
-      {stage === 'intro' && (
+      {/* STAGE 1: INTRO / MICRO-LESSON OR KEY POINTS */}
+      {stage === 'intro' && lesson.microLesson ? (
+        <MicroLessonCard
+          config={lesson.microLesson}
+          onStart={startQuiz}
+          onSpeak={(text, lang) => speak(text, lang)}
+        />
+      ) : stage === 'intro' && (
         <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
           <div className="flex items-start gap-4">
             <img
@@ -630,6 +846,23 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             )}
 
             {/* Visual Math & Spelling Aids (Vertical Math, Ten-Frame, Geometry, Fractions, Spelling) */}
+            {currentQ.interactiveTenFrame && !scaffoldMode && (
+              <InteractiveTenFrame
+                config={currentQ.interactiveTenFrame}
+                questionKey={currentQ.id}
+                onInteract={() => markInteraction(true)}
+                onSpeak={(text, lang) => speak(text, lang)}
+              />
+            )}
+
+            {currentQ.interactiveFraction && !scaffoldMode && (
+              <InteractiveFractionModel
+                config={currentQ.interactiveFraction}
+                questionKey={currentQ.id}
+                onInteract={() => markInteraction(true)}
+              />
+            )}
+
             <MathVisualAid
               verticalMath={currentQ.verticalMath}
               tenFrame={currentQ.tenFrame}
@@ -641,6 +874,89 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               onSpeak={speak}
             />
 
+            {bimFeedback && (
+              <BimMascot mood={bimFeedback.mood} line={bimFeedback.line} size="sm" />
+            )}
+
+            {selfCorrectedBadge && isChecked && isCorrect && (
+              <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 font-black text-sm flex items-center gap-2 animate-pop">
+                <span>🏅</span>
+                <span>Thưởng Sao Dũng Cảm: Con đã tự sửa sai thành công!</span>
+              </div>
+            )}
+
+            {/* SCAFFOLD QUESTION PANEL (Câu đệm khi sai) */}
+            {scaffoldMode && currentQ.scaffoldQuestion && (
+              <div className="p-4 sm:p-5 rounded-3xl bg-amber-50/90 border-2 border-amber-300 space-y-4 animate-pop">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-3 py-1 rounded-full bg-amber-400 text-white text-xs font-black">
+                    💡 Câu đệm cùng Rồng Bim
+                  </span>
+                </div>
+
+                <p className="text-base sm:text-lg font-black text-slate-800">
+                  {currentQ.scaffoldQuestion.prompt}
+                </p>
+
+                {currentQ.scaffoldQuestion.interactiveTenFrame && (
+                  <InteractiveTenFrame
+                    config={currentQ.scaffoldQuestion.interactiveTenFrame}
+                    questionKey={`${currentQ.id}-scaffold`}
+                    onInteract={() => markInteraction(true)}
+                    onSpeak={(text, lang) => speak(text, lang)}
+                  />
+                )}
+
+                {currentQ.scaffoldQuestion.interactiveFraction && (
+                  <InteractiveFractionModel
+                    config={currentQ.scaffoldQuestion.interactiveFraction}
+                    questionKey={`${currentQ.id}-scaffold`}
+                    onInteract={() => markInteraction(true)}
+                  />
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {currentQ.scaffoldQuestion.options.map((opt) => {
+                    const isRight = opt === currentQ.scaffoldQuestion!.correctAnswer;
+                    const isPicked = scaffoldSelected === opt;
+                    let st = 'bg-white border-2 border-amber-200 hover:border-teal-400 text-slate-800';
+                    if (scaffoldChecked) {
+                      if (isRight) st = 'bg-emerald-50 border-2 border-emerald-500 text-emerald-900';
+                      else if (isPicked) st = 'bg-rose-50 border-2 border-rose-400 text-rose-800';
+                    }
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        disabled={scaffoldChecked}
+                        onClick={() => checkScaffoldAnswer(opt)}
+                        className={`min-h-[60px] px-4 py-3 rounded-2xl font-black text-base cursor-pointer transition-all ${st}`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {scaffoldChecked && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <p className="text-sm font-bold text-slate-700">
+                      {scaffoldCorrect
+                        ? currentQ.scaffoldQuestion.explanation || 'Giỏi lắm! Con đã hiểu cách làm rồi đó!'
+                        : `Gợi ý: ${currentQ.scaffoldQuestion.hint}`}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={returnFromScaffoldToMain}
+                      className="min-h-[52px] px-5 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm cursor-pointer shrink-0"
+                    >
+                      Quay lại sửa câu chính →
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {currentQ.visual && (
               <div className="py-4 px-5 rounded-2xl bg-[#FAF8F5] border border-slate-200/70 text-center text-2xl sm:text-3xl font-bold tracking-wide text-slate-800">
                 {currentQ.visual}
@@ -649,7 +965,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </div>
 
           {/* TYPE 1: CHOICE (3D Tactile Game Buttons) */}
-          {currentQ.type === 'choice' && currentQ.options && (
+          {!scaffoldMode && currentQ.type === 'choice' && currentQ.options && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {currentQ.options.map((opt, idx) => {
                 const letter = String.fromCharCode(65 + idx);
@@ -683,7 +999,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     type="button"
                     disabled={isChecked}
                     onClick={() => checkAnswer(opt)}
-                    className={`p-4 sm:p-5 rounded-2xl text-left font-extrabold text-base sm:text-lg flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-default ${cardStyle}`}
+                    className={`min-h-[60px] p-4 sm:p-5 rounded-2xl text-left font-extrabold text-base sm:text-lg flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-default ${cardStyle}`}
                   >
                     <span
                       className={`w-10 h-10 rounded-xl font-black text-base flex items-center justify-center shrink-0 shadow-2xs ${

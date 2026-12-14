@@ -42,6 +42,63 @@ export interface SpellingAid {
   speakSteps: string;
 }
 
+export interface InteractiveTenFrameConfig {
+  mode: 'count_existing' | 'tap_to_add' | 'count_on' | 'missing_addend';
+  initialCount: number;
+  initialItem: 'apple_red' | 'star' | 'fish' | 'dot_yellow' | 'cookie' | 'dot_red';
+  addItem?: 'apple_green' | 'star' | 'fish' | 'dot_blue' | 'cookie';
+  targetTotal: number;
+  maxInteractiveAdd?: number;
+  highlightDashedSlots?: number;
+}
+
+export interface InteractiveFractionConfig {
+  mode: 'compare_shapes' | 'shade_bar' | 'shade_pizza' | 'split_parts' | 'scaffold_unequal_compare';
+  shape: 'bar' | 'circle';
+  referenceNum: number;
+  referenceDen: number;
+  targetDen: number;
+  expectedShaded?: number;
+  showGuideLine?: boolean;
+  allowSplitButton?: boolean;
+  compareChoices?: {
+    id: string;
+    label: string;
+    num: number;
+    den: number;
+    unequal?: boolean;
+  }[];
+  compareSecondNum?: number;
+  compareSecondDen?: number;
+}
+
+export interface ScaffoldQuestion {
+  prompt: string;
+  options: string[];
+  correctAnswer: string;
+  hint: string;
+  explanation?: string;
+  tenFrame?: TenFrameAid;
+  fractionVisual?: FractionItemAid[];
+  interactiveTenFrame?: InteractiveTenFrameConfig;
+  interactiveFraction?: InteractiveFractionConfig;
+}
+
+export interface MicroLessonStep {
+  caption: string;
+  bimMood: 'hello' | 'clap' | 'think' | 'encourage';
+  visualState: 'step1' | 'step2' | 'step3';
+}
+
+export interface MicroLessonConfig {
+  id: string;
+  title: string;
+  durationLabel: string;
+  kind: 'ten_frame_add' | 'equivalent_fraction_bar';
+  ctaLabel: string;
+  steps: MicroLessonStep[];
+}
+
 export interface Question {
   id: string;
   type: QuestionType;
@@ -61,6 +118,18 @@ export interface Question {
   explanation: string;
   speechText?: string;
   speechLang?: 'vi-VN' | 'en-US';
+  // Phase 0 skill & telemetry extensions (all optional for 100% backward compatibility)
+  skillId?: string;
+  difficulty?: 1 | 2 | 3;
+  commonErrorTags?: string[];
+  distractorErrorTags?: Record<string, string>;
+  microLessonId?: string;
+  scaffoldQuestion?: ScaffoldQuestion;
+  expectedInteraction?: 'none' | 'ten_frame' | 'fraction_model';
+  minReadingUnits?: number;
+  isReviewQuestion?: boolean;
+  interactiveTenFrame?: InteractiveTenFrameConfig;
+  interactiveFraction?: InteractiveFractionConfig;
 }
 
 export interface Lesson {
@@ -75,6 +144,7 @@ export interface Lesson {
   curriculumTag: string;
   keyPoints: string[];
   questions: Question[];
+  microLesson?: MicroLessonConfig;
   isExam?: boolean;
   timeLimitSeconds?: number;
   isDynamic?: boolean;
@@ -161,10 +231,84 @@ export interface SubjectStat {
   advancedCompleted: number;
 }
 
+export interface AttemptEventPayload {
+  clientEventId: string;
+  sessionId: string;
+  lessonId: string;
+  questionId: string;
+  questionVersion?: string;
+  skillId?: string;
+  subject: SubjectId;
+  grade: Grade;
+  difficulty?: 1 | 2 | 3;
+  questionType: QuestionType;
+  attemptIndex: number;
+  isFirstAttempt: boolean;
+  isReview?: boolean;
+  reviewStage?: number;
+  isScaffold?: boolean;
+  parentAttemptId?: number | null;
+  selectedAnswer: string;
+  selectedOptionIndex?: number | null;
+  isCorrect: boolean;
+  errorTag?: string | null;
+  answerChangeCount: number;
+  visualInteractionCount: number;
+  hintLevelUsed: number;
+  scaffoldUsed: boolean;
+  scaffoldResult?: 'passed' | 'failed' | null;
+  audioPlayed: boolean;
+  audioDurationMs: number;
+  questionShownAt: string;
+  firstInteractionAt?: string | null;
+  answeredAt: string;
+  responseTimeMs: number;
+  activeTimeMs: number;
+  expectedInteraction?: 'none' | 'ten_frame' | 'fraction_model';
+  minReadingUnits?: number;
+  inputMethod?: 'tap' | 'keyboard' | 'voice';
+}
+
+export type SkillStatus = 'not_started' | 'learning' | 'practicing' | 'mastered' | 'needs_support';
+
+export interface SkillMasteryItem {
+  profileId: number;
+  skillId: string;
+  status: SkillStatus;
+  evidenceCount: number;
+  distinctQuestionCount: number;
+  firstAttemptCount: number;
+  firstAttemptCorrectCount: number;
+  independentCorrectCount: number;
+  scaffoldedCorrectCount: number;
+  lastErrorTag: string | null;
+  errorCounts: Record<string, number>;
+  consecutiveIndependentCorrect: number;
+  consecutiveWrong: number;
+  masteryScore: number;
+  confidence: 'low' | 'medium' | 'high';
+  algorithmVersion: string;
+  reviewStage: number;
+  lastPracticedAt: string | null;
+  lastReviewedAt: string | null;
+  nextReviewAt: string | null;
+  intervalDays: number;
+  updatedAt: string;
+}
+
+export interface GuessSignalSummary {
+  skillId: string;
+  flaggedAttempts: number;
+  lastAt: string;
+  note: string;
+}
+
 export interface ParentSummary {
   user: UserProfile;
   totalLessonsCompleted: number;
   totalStudyMinutes: number;
   subjectStats: Record<SubjectId, SubjectStat>;
+  skillMastery?: SkillMasteryItem[];
+  guessSignals?: GuessSignalSummary[];
   recentLogs: ActivityLog[];
 }

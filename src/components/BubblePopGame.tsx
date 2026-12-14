@@ -45,6 +45,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   onFinish,
 }) => {
   const [phase, setPhase] = useState<'playing' | 'done'>('playing');
+  const [speedMode, setSpeedMode] = useState<boolean>(grade >= 3);
   const [roundIdx, setRoundIdx] = useState(0);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -54,6 +55,9 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   const [wrongOpt, setWrongOpt] = useState<string | null>(null);
   const [earnedStars, setEarnedStars] = useState(0);
   const [seed, setSeed] = useState(0);
+
+  const isRelaxedMode = grade <= 2 || !speedMode;
+  const startedAtRef = useRef<number>(Date.now());
 
   const finishedRef = useRef(false);
   const scoreRef = useRef(0);
@@ -106,7 +110,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   }
 
   useEffect(() => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || isRelaxedMode) return;
     const t = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -118,7 +122,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(t);
-  }, [phase]);
+  }, [phase, isRelaxedMode]);
 
   function handleBubbleTap(opt: string) {
     if (phase !== 'playing' || !currentRound || poppedText) return;
@@ -133,7 +137,10 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       window.setTimeout(() => {
         setPoppedText(null);
         if (roundIdx + 1 >= rounds.length) {
-          finishGame(nextScore, 45 - timeLeft);
+          const elapsed = isRelaxedMode
+            ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
+            : 45 - timeLeft;
+          finishGame(nextScore, elapsed);
         } else {
           setRoundIdx((i) => i + 1);
         }
@@ -142,17 +149,20 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       playWrongSound();
       setCombo(0);
       setWrongOpt(opt);
-      const nextHearts = hearts - 1;
-      setHearts(nextHearts);
       window.setTimeout(() => setWrongOpt(null), 400);
-      if (nextHearts <= 0) {
-        finishGame(score, 45 - timeLeft);
+      if (!isRelaxedMode) {
+        const nextHearts = hearts - 1;
+        setHearts(nextHearts);
+        if (nextHearts <= 0) {
+          finishGame(score, 45 - timeLeft);
+        }
       }
     }
   }
 
   function handleReplay() {
     finishedRef.current = false;
+    startedAtRef.current = Date.now();
     setPhase('playing');
     setRoundIdx(0);
     setScore(0);
@@ -179,28 +189,50 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
           Thoát game
         </button>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-white border-2 border-rose-200">
-            {[1, 2, 3].map((h) => (
-              <Heart
-                key={h}
-                className={`w-4 h-4 transition-all ${
-                  h <= hearts ? 'text-rose-500 fill-rose-500' : 'text-slate-200 fill-slate-200'
-                }`}
-              />
-            ))}
-          </div>
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          {grade >= 3 && (
+            <button
+              type="button"
+              onClick={() => setSpeedMode((v) => !v)}
+              className={`px-3 py-1.5 rounded-full font-black text-xs border-2 cursor-pointer ${
+                speedMode
+                  ? 'bg-sky-50 border-sky-300 text-sky-700'
+                  : 'bg-teal-50 border-teal-300 text-teal-700'
+              }`}
+            >
+              {speedMode ? '⏱️ Tốc độ: BẬT' : '🌿 Thư giãn'}
+            </button>
+          )}
 
-          <div
-            className={`px-3 py-1.5 rounded-full font-black text-xs inline-flex items-center gap-1 border-2 ${
-              timeLeft <= 10
-                ? 'bg-rose-500 border-rose-600 text-white animate-pulse'
-                : 'bg-white border-sky-200 text-sky-700'
-            }`}
-          >
-            <Timer className="w-3.5 h-3.5" />
-            {timeLeft}s
-          </div>
+          {!isRelaxedMode ? (
+            <>
+              <div className="flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-white border-2 border-rose-200">
+                {[1, 2, 3].map((h) => (
+                  <Heart
+                    key={h}
+                    className={`w-4 h-4 transition-all ${
+                      h <= hearts ? 'text-rose-500 fill-rose-500' : 'text-slate-200 fill-slate-200'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <div
+                className={`px-3 py-1.5 rounded-full font-black text-xs inline-flex items-center gap-1 border-2 ${
+                  timeLeft <= 10
+                    ? 'bg-rose-500 border-rose-600 text-white animate-pulse'
+                    : 'bg-white border-sky-200 text-sky-700'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5" />
+                {timeLeft}s
+              </div>
+            </>
+          ) : (
+            <span className="px-3 py-1.5 rounded-full bg-teal-50 border-2 border-teal-200 text-teal-800 font-black text-xs">
+              🌿 Không đếm ngược · Không trừ tim
+            </span>
+          )}
 
           <div className="px-3 py-1.5 rounded-full bg-amber-400 text-white font-black text-xs shadow-xs">
             🎈 {score} điểm
@@ -262,7 +294,9 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
           </div>
 
           <p className="relative z-10 text-center text-xs font-extrabold text-sky-900/75">
-            Chạm thật nhanh vào quả bóng mang đáp án đúng trước khi hết giờ!
+            {isRelaxedMode
+              ? 'Chạm từ tốn vào quả bóng mang đáp án đúng — sai vẫn được thử lại thoải mái!'
+              : 'Chạm thật nhanh vào quả bóng mang đáp án đúng trước khi hết giờ!'}
           </p>
         </div>
       ) : (
