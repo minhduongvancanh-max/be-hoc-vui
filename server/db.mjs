@@ -474,7 +474,7 @@ export { ensureDefaultRewards };
 
 
 async function seedDemoUser(db) {
-  let demoUser = await db.queryOne('SELECT * FROM users WHERE username = ?', 'behocvui');
+  const demoUser = await db.queryOne('SELECT * FROM users WHERE username = ?', 'behocvui');
   const today = getTodayStr();
   const nowIso = new Date().toISOString();
 
@@ -512,21 +512,15 @@ async function seedDemoUser(db) {
       for (const row of sampleLogs) {
         await db.execute(insertLog, p1Id, ...row);
       }
-    }
 
-    demoUser = await db.queryOne('SELECT * FROM users WHERE username = ?', 'behocvui');
+      const p2 = await db.queryOne(`INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
+           VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?) RETURNING id`, userId, 'Bé Bảo An', 1, '🐰', 2, 3, 2, today, nowIso);
+      const p2Id = Number(p2.id);
+      await db.execute(`INSERT INTO lesson_progress_v2 (profile_id, lesson_id, subject, grade, level, best_score, total_questions, stars, attempts, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, lesson_id) DO NOTHING`, p2Id, 'math-1-std-1', 'math', 1, 'standard', 5, 5, 3, 1, nowIso);
+    }
   } else {
     await ensureDefaultRewards(db, demoUser.id);
-  }
-
-  if (!demoUser) return;
-  const demoProfiles = await db.queryAll('SELECT * FROM child_profiles WHERE user_id = ?', demoUser.id);
-  if (demoProfiles.length === 1) {
-    const p2 = await db.queryOne(`INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
-         VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?) RETURNING id`, demoUser.id, 'Bé Bảo An', 1, '🐰', 2, 3, 2, today, nowIso);
-    const p2Id = Number(p2.id);
-    await db.execute(`INSERT INTO lesson_progress_v2 (profile_id, lesson_id, subject, grade, level, best_score, total_questions, stars, attempts, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, lesson_id) DO NOTHING`, p2Id, 'math-1-std-1', 'math', 1, 'standard', 5, 5, 3, 1, nowIso);
   }
 }
 
@@ -536,5 +530,5 @@ await transaction(async db => {
     await db.execute(statement);
   }
   await runMigrations(db);
-  await seedDemoUser(db);
+  if (process.env.BEHOCVUI_SKIP_SEED !== '1') await seedDemoUser(db);
 });
