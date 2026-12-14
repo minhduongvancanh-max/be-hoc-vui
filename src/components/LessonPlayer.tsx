@@ -55,7 +55,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   onResolveWrong,
   onFinish,
 }) => {
-  const [stage, setStage] = useState<'intro' | 'quiz' | 'summary'>('intro');
+  const [stage, setStage] = useState<'intro' | 'quiz' | 'summary'>(
+    lesson.skipIntro ? 'quiz' : 'intro'
+  );
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState('');
   const [inputValue, setInputValue] = useState('');
@@ -84,6 +86,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   // Audio, Mic Speaking & Scratchpad states
   const [autoRead, setAutoRead] = useState<boolean>(lesson.grade <= 2);
+  const [speakingMode, setSpeakingMode] = useState<'normal' | 'slow' | null>(null);
   const [showScratchpad, setShowScratchpad] = useState(false);
   const [listening, setListening] = useState(false);
   const [spokenResult, setSpokenResult] = useState<{ text: string; matched: boolean } | null>(null);
@@ -102,7 +105,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   // Reset when lesson changes (e.g. Replay new dynamic math)
   useEffect(() => {
-    setStage('intro');
+    setStage(lesson.skipIntro ? 'quiz' : 'intro');
+    startedAtRef.current = Date.now();
     setCurrentIdx(0);
     setScore(0);
     setSelectedAnswer('');
@@ -147,7 +151,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   }, [currentQ]);
 
   function speak(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN', customRate?: number) {
+    const mode = customRate && customRate < 0.8 ? 'slow' : 'normal';
+    setSpeakingMode(mode);
     speakText(text, lang, customRate ?? (lang === 'en-US' ? 0.92 : 0.98));
+    window.setTimeout(() => {
+      setSpeakingMode((prev) => (prev === mode ? null : prev));
+    }, 1800);
   }
 
   // Auto-read question aloud for Grades 1-2 (or whenever toggled on)
@@ -455,7 +464,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       {stage === 'quiz' && currentQ && (
         <div
           key={`qcard-${shakeWrongKey}`}
-          className={`relative bg-white rounded-[2rem] border-2 border-slate-200/80 shadow-md p-6 sm:p-8 space-y-6 ${
+          className={`relative bg-white rounded-[2rem] border-2 border-slate-200/80 shadow-md p-4 sm:p-7 space-y-4 sm:space-y-5 ${
             shakeWrongKey > 0 && isChecked && !isCorrect ? 'animate-shake' : ''
           }`}
         >
@@ -516,12 +525,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </div>
 
           {/* Prompt + Audio / Mic / Scratchpad Helper Bar */}
-          <div className="space-y-4">
-            <h3 className="text-xl sm:text-2xl font-extrabold text-slate-800 leading-relaxed">
+          <div className="space-y-3">
+            <h3 className="text-lg sm:text-2xl font-extrabold text-slate-800 leading-snug">
               {currentQ.prompt}
             </h3>
 
-            {/* Interactive Tutor Toolbar */}
+            {/* Interactive Tutor Toolbar (evenly spaced) */}
             <div className="flex items-center flex-wrap gap-2">
               <button
                 type="button"
@@ -531,10 +540,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN'
                   )
                 }
-                className="px-3.5 py-2 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                className={`px-3 py-1.5 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  speakingMode === 'normal'
+                    ? 'bg-sky-500 border-sky-600 text-white'
+                    : 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200'
+                }`}
               >
                 <Volume2 className="w-4 h-4" />
-                Nghe đọc
+                {speakingMode === 'normal' ? 'Đang đọc...' : 'Nghe đọc'}
               </button>
 
               <button
@@ -546,23 +559,27 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     0.66
                   )
                 }
-                className="px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                className={`px-3 py-1.5 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  speakingMode === 'slow'
+                    ? 'bg-emerald-500 border-emerald-600 text-white'
+                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                }`}
               >
-                🐢 Nghe chậm
+                {speakingMode === 'slow' ? '🐢 Đang đọc chậm...' : '🐢 Nghe chậm'}
               </button>
 
               {(lesson.subject === 'english' || currentQ.spelling || lesson.grade <= 2) && (
                 <button
                   type="button"
                   onClick={startSpeakingPractice}
-                  className={`px-3.5 py-2 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                  className={`px-3 py-1.5 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                     listening
                       ? 'bg-rose-500 border-rose-600 text-white animate-pulse'
                       : 'bg-pink-50 hover:bg-pink-100 text-pink-700 border-pink-200'
                   }`}
                 >
                   {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  {listening ? 'Đang nghe bé nói...' : 'Tập nói theo'}
+                  {listening ? 'Đang nghe...' : 'Tập nói'}
                 </button>
               )}
 
@@ -570,7 +587,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowScratchpad(true)}
-                  className="px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <PenTool className="w-4 h-4" />
                   Bảng nháp
@@ -580,7 +597,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <button
                 type="button"
                 onClick={() => setAutoRead((v) => !v)}
-                className={`ml-auto px-3 py-2 rounded-2xl border font-extrabold text-[11px] cursor-pointer ${
+                className={`px-3 py-1.5 rounded-2xl border font-extrabold text-[11px] cursor-pointer ${
                   autoRead
                     ? 'bg-sky-600 border-sky-700 text-white'
                     : 'bg-slate-50 border-slate-200 text-slate-500'

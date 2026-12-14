@@ -79,6 +79,7 @@ export interface Lesson {
   timeLimitSeconds?: number;
   isDynamic?: boolean;
   isReview?: boolean;
+  skipIntro?: boolean;
 }
 
 export interface ChildProfileItem {

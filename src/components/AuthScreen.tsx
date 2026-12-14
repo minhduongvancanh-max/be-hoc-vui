@@ -61,15 +61,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-300 via-sky-200 to-emerald-200 flex items-center justify-center sm:p-4">
-      {/* Mobile / Tablet Portrait Game Splash Frame */}
-      <div className="relative w-full sm:max-w-[460px] md:max-w-[520px] min-h-screen sm:min-h-[820px] sm:rounded-[2.75rem] sm:border-[6px] sm:border-white shadow-2xl overflow-hidden flex flex-col justify-between bg-sky-300">
-        {/* Scenic 3D Background */}
-        <div
-          className="absolute inset-0 bg-cover bg-center scale-105"
-          style={{ backgroundImage: 'url(/images/map-math.jpg)' }}
+    <div className="min-h-dvh bg-gradient-to-b from-sky-300 via-sky-200 to-emerald-200 flex items-center justify-center sm:p-4">
+      {/* Mobile / Tablet Portrait Game Splash Frame (fits cleanly within 100dvh) */}
+      <div className="relative w-full sm:max-w-[460px] md:max-w-[520px] min-h-dvh sm:min-h-[760px] sm:max-h-[860px] sm:rounded-[2.75rem] sm:border-[6px] sm:border-white shadow-2xl overflow-hidden flex flex-col justify-between bg-sky-300">
+        {/* Scenic 3D Background (full bleed, zero bottom seam) */}
+        <img
+          src="/images/map-math.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover scale-105"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-sky-400/55 via-transparent to-emerald-900/30" />
+        <div className="absolute inset-0 bg-gradient-to-b from-sky-400/50 via-transparent to-emerald-900/35" />
 
         {/* Animated Clouds */}
         <div className="pointer-events-none absolute top-14 left-5 text-4xl opacity-80 animate-cloud select-none">
@@ -82,19 +84,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
         {/* Hanging 3D Candy-style Logo */}
         <div className="relative z-10 flex flex-col items-center pt-0">
           {/* Hanging cord */}
-          <div className="w-1.5 h-12 bg-white/95 shadow-xs" />
+          <div className="w-1.5 h-7 bg-white/95 shadow-xs" />
 
           <div className="relative animate-float flex items-center justify-center">
-            <div className="relative px-7 py-4 rounded-[2rem] bg-white/95 border-4 border-amber-300 shadow-xl text-center">
+            <div className="relative px-6 py-3 rounded-[1.75rem] bg-white/95 border-4 border-amber-300 shadow-xl text-center">
               <h1 className="logo-3d text-4xl sm:text-5xl font-black tracking-tight leading-none">
-                Bé Học
-              </h1>
-              <h1 className="logo-3d text-4xl sm:text-5xl font-black tracking-tight leading-none mt-1">
-                Vui
+                Bé Học Vui
               </h1>
 
               {/* Side vertical tag like Candy Crush SAGA */}
-              <div className="absolute -right-6 -top-2 rotate-6 bg-white border-2 border-rose-500 rounded-xl px-2 py-2 shadow-md">
+              <div className="absolute -right-5 -top-3 rotate-6 bg-white border-2 border-rose-500 rounded-xl px-2 py-1.5 shadow-md">
                 <p className="text-[10px] font-black text-rose-600 leading-tight tracking-widest">
                   LỚP
                   <br />
@@ -104,7 +103,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
             </div>
           </div>
 
-          <div className="mt-4 px-4 py-1.5 rounded-full bg-white/85 backdrop-blur-sm border border-white shadow-sm">
+          <div className="mt-3 px-4 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-white shadow-sm">
             <p className="text-xs font-black text-sky-800">
               🌟 Toán · Tiếng Việt · Tiếng Anh · Chuẩn Bộ GD&ĐT
             </p>
@@ -112,8 +111,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
         </div>
 
         {/* Center Glossy 3D App Logo */}
-        <div className="relative z-10 flex justify-center my-4">
-          <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-[2.5rem] overflow-hidden border-[5px] border-white shadow-2xl animate-float bg-sky-200">
+        <div className="relative z-10 flex justify-center my-2">
+          <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[2.25rem] overflow-hidden border-[5px] border-white shadow-2xl animate-float bg-sky-200">
             <img
               src="/images/app-logo.jpg"
               alt="Logo Bé Học Vui"
@@ -123,7 +122,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
         </div>
 
         {/* Bottom Big Glossy Candy Buttons */}
-        <div className="relative z-10 px-6 pb-10 pt-4 space-y-3.5">
+        <div className="relative z-10 px-6 pb-6 pt-2 space-y-2.5">
           {error && !showAuthModal && (
             <div className="p-3 rounded-2xl bg-rose-500 text-white text-xs font-bold text-center shadow-md">
               {error}

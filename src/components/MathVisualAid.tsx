@@ -193,11 +193,11 @@ export const MathVisualAid: React.FC<MathVisualAidProps> = ({
               ? '📏 Chu vi = Độ dài đường viền cam đi vòng quanh hình'
               : '🟩 Diện tích = Phần bề mặt lưới ô vuông bên trong hình'}
           </span>
-          <svg viewBox="0 0 240 120" className="w-60 h-28">
+          <svg viewBox="0 0 270 124" className="w-64 h-28">
             <rect
-              x="45"
+              x="40"
               y="22"
-              width="150"
+              width="148"
               height="74"
               rx="6"
               fill={rectVisual.mode === 'area' ? '#A7F3D0' : '#FFFFFF'}
@@ -206,19 +206,19 @@ export const MathVisualAid: React.FC<MathVisualAidProps> = ({
             />
             {rectVisual.mode === 'area' && (
               <g stroke="#34D399" strokeWidth="1" opacity="0.75">
-                {[70, 95, 120, 145, 170].map((x) => (
+                {[65, 90, 114, 139, 164].map((x) => (
                   <line key={x} x1={x} y1="22" x2={x} y2="96" />
                 ))}
                 {[47, 72].map((y) => (
-                  <line key={y} x1="45" y1={y} x2="195" y2={y} />
+                  <line key={y} x1="40" y1={y} x2="188" y2={y} />
                 ))}
               </g>
             )}
-            <text x="120" y="15" textAnchor="middle" className="fill-slate-800 text-[12px] font-black">
+            <text x="114" y="15" textAnchor="middle" className="fill-slate-800 text-[12px] font-black">
               Dài {rectVisual.length} {rectVisual.unit || 'cm'}
             </text>
-            <text x="202" y="63" textAnchor="start" className="fill-slate-800 text-[12px] font-black">
-              Rộng {rectVisual.width}
+            <text x="195" y="63" textAnchor="start" className="fill-slate-800 text-[12px] font-black">
+              Rộng {rectVisual.width} {rectVisual.unit || 'cm'}
             </text>
           </svg>
         </div>
@@ -270,24 +270,28 @@ export const MathVisualAid: React.FC<MathVisualAidProps> = ({
               🗣️ Trợ lý Đánh vần Tiếng Việt
             </p>
             <div className="flex items-center gap-1.5 flex-wrap text-sm sm:text-base font-black">
-              <span className="px-2.5 py-1 rounded-xl bg-sky-100 text-sky-800">
+              <span className="px-2.5 py-1 rounded-xl bg-sky-100 text-sky-800 whitespace-nowrap">
                 Âm đầu: {showAnswer ? spelling.onset : '?'}
               </span>
-              <span className="text-slate-400">+</span>
-              <span className="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800">
-                Vần: {spelling.rhyme}
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-slate-400">+</span>
+                <span className="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800">
+                  Vần: {spelling.rhyme}
+                </span>
               </span>
-              <span className="text-slate-400">+</span>
-              <span className="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-800">
-                Thanh: {spelling.tone}
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-slate-400">+</span>
+                <span className="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-800">
+                  Thanh: {spelling.tone}
+                </span>
               </span>
               {showAnswer && (
-                <>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                   <span className="text-slate-400">=</span>
                   <span className="px-3 py-1 rounded-xl bg-amber-400 text-white">
                     {spelling.word}
                   </span>
-                </>
+                </span>
               )}
             </div>
           </div>

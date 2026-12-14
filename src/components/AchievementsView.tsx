@@ -155,7 +155,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
               </p>
             </div>
           </div>
-          <span className="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-black text-sm">
+          <span className="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-black text-sm whitespace-nowrap shrink-0">
             ⭐ Đang có: {user.totalStars} sao
           </span>
         </div>
@@ -166,7 +166,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {rewards.map((r) => {
             const canAfford = user.totalStars >= r.starCost;
             return (
@@ -174,13 +174,15 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
                 key={r.id}
                 className="p-4 rounded-2xl border border-slate-200 bg-[#FAF8F5] flex flex-col justify-between gap-3"
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <span className="w-12 h-12 rounded-2xl bg-white border border-slate-200/80 text-2xl flex items-center justify-center shrink-0">
                     {r.emoji}
                   </span>
-                  <div>
-                    <p className="font-black text-slate-800 text-base leading-snug">{r.title}</p>
-                    <p className="text-xs font-extrabold text-amber-600 mt-1">⭐ Cần {r.starCost} sao</p>
+                  <div className="min-w-0">
+                    <p className="font-black text-slate-800 text-sm sm:text-base leading-snug">{r.title}</p>
+                    <p className="text-xs font-extrabold text-amber-600 mt-0.5 whitespace-nowrap">
+                      ⭐ Cần {r.starCost} sao
+                    </p>
                   </div>
                 </div>
                 <button

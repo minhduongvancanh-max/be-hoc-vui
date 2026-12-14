@@ -327,8 +327,8 @@ export function App() {
 
       {/* MOBILE / TABLET GAME SHELL */}
       <div
-        className={`relative w-full min-h-screen sm:min-h-[calc(100vh-24px)] bg-[#FAF8F5] sm:rounded-[2.5rem] sm:border-[5px] sm:border-white shadow-2xl overflow-hidden flex flex-col transition-all duration-300 ${
-          isWideView ? 'sm:max-w-[920px]' : 'sm:max-w-[520px] md:max-w-[600px]'
+        className={`relative w-full min-h-dvh sm:min-h-[calc(100vh-24px)] bg-[#FAF8F5] sm:rounded-[2.5rem] sm:border-[5px] sm:border-white shadow-2xl overflow-hidden flex flex-col transition-all duration-300 ${
+          isWideView ? 'sm:max-w-[920px]' : 'sm:max-w-[560px] md:max-w-[700px]'
         }`}
       >
         {/* TOP CANDY CRUSH STYLE BAR (Pink Candy Stripes + Center Avatar Frame) */}
@@ -423,7 +423,7 @@ export function App() {
         )}
 
         {/* MAIN SCROLLABLE VIEWPORT */}
-        <main className="flex-1 overflow-y-auto pb-24">
+        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
           {activeLesson ? (
             <div className="p-3 sm:p-6">
               <LessonPlayer
@@ -617,7 +617,7 @@ export function App() {
                               ))}
                             </div>
                           </div>
-                          <h4 className="font-black text-slate-800 text-sm sm:text-base truncate mt-0.5">
+                          <h4 className="font-black text-slate-800 text-sm sm:text-base leading-snug line-clamp-2 mt-0.5">
                             {lesson.title}
                           </h4>
                         </div>
@@ -678,10 +678,10 @@ export function App() {
                     setDynamicMode(null);
                     setActiveTab(tab.id);
                   }}
-                  className={`relative flex flex-col items-center justify-center py-2 rounded-2xl transition-all cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center py-2 rounded-2xl transition-all cursor-pointer focus:outline-none ${
                     active
-                      ? 'bg-white text-pink-600 shadow-md -translate-y-0.5'
-                      : 'text-white/95 hover:bg-white/15'
+                      ? 'bg-white !text-pink-600 shadow-md -translate-y-0.5'
+                      : 'bg-transparent text-white hover:bg-white/15'
                   }`}
                 >
                   {tab.badge !== undefined && (
@@ -689,8 +689,12 @@ export function App() {
                       {tab.badge}
                     </span>
                   )}
-                  {tab.icon}
-                  <span className="text-[10px] sm:text-xs font-black mt-0.5 leading-none">
+                  <span className={active ? 'text-pink-600' : 'text-white'}>{tab.icon}</span>
+                  <span
+                    className={`text-[10px] sm:text-xs font-black mt-0.5 leading-none ${
+                      active ? 'text-pink-600' : 'text-white'
+                    }`}
+                  >
                     {tab.label}
                   </span>
                 </button>

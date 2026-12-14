@@ -363,6 +363,7 @@ export function createCarryMathLesson(grade: Grade, difficulty: CarryDifficulty)
       ],
       questions,
       isDynamic: true,
+      skipIntro: true,
     };
   }
 
@@ -465,5 +466,6 @@ export function createCarryMathLesson(grade: Grade, difficulty: CarryDifficulty)
     ],
     questions,
     isDynamic: true,
+    skipIntro: true,
   };
 }
