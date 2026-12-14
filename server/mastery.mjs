@@ -176,18 +176,14 @@ function addDaysIso(isoStr, days) {
   return d.toISOString();
 }
 
-export function recomputeSkillMastery(db, profileId, skillId) {
+export async function recomputeSkillMastery(db, profileId, skillId) {
   if (!skillId || skillId === 'unclassified') {
     return null;
   }
 
-  const events = db
-    .prepare(
-      `SELECT * FROM attempt_events
+  const events = await db.queryAll(`SELECT * FROM attempt_events
        WHERE profile_id = ? AND skill_id = ?
-       ORDER BY answered_at ASC, id ASC`
-    )
-    .all(profileId, skillId);
+       ORDER BY answered_at ASC, id ASC`, profileId, skillId);
 
   if (events.length === 0) return null;
 
@@ -308,8 +304,7 @@ export function recomputeSkillMastery(db, profileId, skillId) {
   const baseTime = lastPracticedAt || nowIso;
   const nextReviewAt = addDaysIso(baseTime, intervalDays);
 
-  db.prepare(
-    `INSERT INTO skill_mastery (
+  await db.execute(`INSERT INTO skill_mastery (
        profile_id, skill_id, status, evidence_count, distinct_question_count,
        first_attempt_count, first_attempt_correct_count, independent_correct_count,
        scaffolded_correct_count, last_error_tag, error_counts_json,
@@ -338,8 +333,7 @@ export function recomputeSkillMastery(db, profileId, skillId) {
        next_review_at = excluded.next_review_at,
        interval_days = excluded.interval_days,
        updated_at = excluded.updated_at,
-       last_event_id = excluded.last_event_id`
-  ).run(
+       last_event_id = excluded.last_event_id`,
     profileId,
     skillId,
     status,
@@ -365,28 +359,23 @@ export function recomputeSkillMastery(db, profileId, skillId) {
     lastEvent.id
   );
 
-  return db
-    .prepare('SELECT * FROM skill_mastery WHERE profile_id = ? AND skill_id = ?')
-    .get(profileId, skillId);
+  return await db.queryOne('SELECT * FROM skill_mastery WHERE profile_id = ? AND skill_id = ?', profileId, skillId);
 }
 
-export function recordAttemptEvent(db, profileId, payload) {
+export async function recordAttemptEvent(db, profileId, payload) {
   const clientEventId = String(payload.clientEventId || '').trim();
   if (!clientEventId) {
     throw new Error('Thiếu clientEventId.');
   }
 
   // Idempotency check: same client_event_id never creates a duplicate row
-  const existing = db
-    .prepare('SELECT * FROM attempt_events WHERE client_event_id = ?')
-    .get(clientEventId);
+  const existing = await db.queryOne('SELECT * FROM attempt_events WHERE client_event_id = ?', clientEventId);
 
   if (existing) {
+    if (Number(existing.profile_id) !== Number(profileId)) throw new Error('Mã lượt trả lời đã được sử dụng.');
     const mastery =
       existing.skill_id && existing.skill_id !== 'unclassified'
-        ? db
-            .prepare('SELECT * FROM skill_mastery WHERE profile_id = ? AND skill_id = ?')
-            .get(profileId, existing.skill_id)
+        ? await db.queryOne('SELECT * FROM skill_mastery WHERE profile_id = ? AND skill_id = ?', profileId, existing.skill_id)
         : null;
     return {
       deduplicated: true,
@@ -400,15 +389,10 @@ export function recordAttemptEvent(db, profileId, payload) {
   const answeredAt = String(payload.answeredAt || nowIso);
   const shownAt = String(payload.questionShownAt || answeredAt);
 
-  const recentEvents = db
-    .prepare(
-      `SELECT * FROM attempt_events
+  const recentEvents = (await db.queryAll(`SELECT * FROM attempt_events
        WHERE profile_id = ?
        ORDER BY answered_at DESC, id DESC
-       LIMIT 15`
-    )
-    .all(profileId)
-    .reverse();
+       LIMIT 15`, profileId)).reverse();
 
   const guess = evaluateGuessRisk(
     {
@@ -436,9 +420,7 @@ export function recordAttemptEvent(db, profileId, payload) {
     recentEvents
   );
 
-  const info = db
-    .prepare(
-      `INSERT INTO attempt_events (
+  const info = await db.queryOne(`INSERT INTO attempt_events (
          client_event_id, profile_id, session_id, lesson_id, question_id,
          question_version, skill_id, subject, grade, difficulty, question_type,
          attempt_index, is_first_attempt, is_review, review_stage, is_scaffold,
@@ -449,9 +431,8 @@ export function recordAttemptEvent(db, profileId, payload) {
          response_time_ms, active_time_ms, guess_risk_score, guess_risk_level,
          guess_reasons_json, guess_algorithm_version, input_method,
          schema_version, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (client_event_id) DO NOTHING RETURNING id`,
       clientEventId,
       profileId,
       String(payload.sessionId || `sess-${profileId}`),
@@ -496,11 +477,25 @@ export function recordAttemptEvent(db, profileId, payload) {
       nowIso
     );
 
-  const inserted = db
-    .prepare('SELECT * FROM attempt_events WHERE id = ?')
-    .get(Number(info.lastInsertRowid));
+  if (!info) {
+    const raced = await db.queryOne('SELECT * FROM attempt_events WHERE client_event_id = ?', clientEventId);
+    if (!raced || Number(raced.profile_id) !== Number(profileId)) {
+      throw new Error('Mã lượt trả lời đã được sử dụng.');
+    }
+    const mastery =
+      raced.skill_id && raced.skill_id !== 'unclassified'
+        ? await db.queryOne('SELECT * FROM skill_mastery WHERE profile_id = ? AND skill_id = ?', profileId, raced.skill_id)
+        : null;
+    return {
+      deduplicated: true,
+      event: sanitizeAttemptRow(raced),
+      mastery: mastery ? sanitizeMasteryRow(mastery) : null,
+    };
+  }
 
-  const mastery = recomputeSkillMastery(db, profileId, skillId);
+  const inserted = await db.queryOne('SELECT * FROM attempt_events WHERE id = ?', Number(info.id));
+
+  const mastery = await recomputeSkillMastery(db, profileId, skillId);
 
   return {
     deduplicated: false,
@@ -511,16 +506,16 @@ export function recordAttemptEvent(db, profileId, payload) {
 
 export function sanitizeAttemptRow(row) {
   return {
-    id: row.id,
+    id: Number(row.id),
     clientEventId: row.client_event_id,
-    profileId: row.profile_id,
+    profileId: Number(row.profile_id),
     sessionId: row.session_id,
     lessonId: row.lesson_id,
     questionId: row.question_id,
     skillId: row.skill_id,
     isCorrect: Boolean(row.is_correct),
     errorTag: row.error_tag,
-    guessRiskScore: row.guess_risk_score,
+    guessRiskScore: Number(row.guess_risk_score || 0),
     guessRiskLevel: row.guess_risk_level,
     guessReasons: JSON.parse(row.guess_reasons_json || '[]'),
     answeredAt: row.answered_at,
@@ -529,50 +524,44 @@ export function sanitizeAttemptRow(row) {
 
 export function sanitizeMasteryRow(row) {
   return {
-    profileId: row.profile_id,
+    profileId: Number(row.profile_id),
     skillId: row.skill_id,
     status: row.status,
-    evidenceCount: row.evidence_count,
-    distinctQuestionCount: row.distinct_question_count,
-    firstAttemptCount: row.first_attempt_count,
-    firstAttemptCorrectCount: row.first_attempt_correct_count,
-    independentCorrectCount: row.independent_correct_count,
-    scaffoldedCorrectCount: row.scaffolded_correct_count,
+    evidenceCount: Number(row.evidence_count || 0),
+    distinctQuestionCount: Number(row.distinct_question_count || 0),
+    firstAttemptCount: Number(row.first_attempt_count || 0),
+    firstAttemptCorrectCount: Number(row.first_attempt_correct_count || 0),
+    independentCorrectCount: Number(row.independent_correct_count || 0),
+    scaffoldedCorrectCount: Number(row.scaffolded_correct_count || 0),
     lastErrorTag: row.last_error_tag,
     errorCounts: JSON.parse(row.error_counts_json || '{}'),
-    consecutiveIndependentCorrect: row.consecutive_independent_correct,
-    consecutiveWrong: row.consecutive_wrong,
-    masteryScore: row.mastery_score,
+    consecutiveIndependentCorrect: Number(row.consecutive_independent_correct || 0),
+    consecutiveWrong: Number(row.consecutive_wrong || 0),
+    masteryScore: Number(row.mastery_score || 0),
     confidence: row.confidence,
     algorithmVersion: row.algorithm_version,
-    reviewStage: row.review_stage,
+    reviewStage: Number(row.review_stage || 0),
     lastPracticedAt: row.last_practiced_at,
     lastReviewedAt: row.last_reviewed_at,
     nextReviewAt: row.next_review_at,
-    intervalDays: row.interval_days,
+    intervalDays: Number(row.interval_days || 1),
     updatedAt: row.updated_at,
   };
 }
 
-export function getParentSkillReport(db, profileId) {
-  const masteryRows = db
-    .prepare('SELECT * FROM skill_mastery WHERE profile_id = ? ORDER BY updated_at DESC')
-    .all(profileId);
+export async function getParentSkillReport(db, profileId) {
+  const masteryRows = await db.queryAll('SELECT * FROM skill_mastery WHERE profile_id = ? ORDER BY updated_at DESC', profileId);
 
-  const guessRows = db
-    .prepare(
-      `SELECT skill_id, COUNT(*) AS flagged_count, MAX(answered_at) AS last_at
+  const guessRows = await db.queryAll(`SELECT skill_id, CAST(COUNT(*) AS INTEGER) AS flagged_count, MAX(answered_at) AS last_at
        FROM attempt_events
        WHERE profile_id = ? AND guess_risk_level IN ('likely_guessing', 'clear_guessing')
-       GROUP BY skill_id`
-    )
-    .all(profileId);
+       GROUP BY skill_id`, profileId);
 
   return {
     skillMastery: masteryRows.map(sanitizeMasteryRow),
     guessSignals: guessRows.map((g) => ({
       skillId: g.skill_id,
-      flaggedAttempts: g.flagged_count,
+      flaggedAttempts: Number(g.flagged_count || 0),
       lastAt: g.last_at,
       note: 'Có dấu hiệu bấm thử ở một số câu',
     })),

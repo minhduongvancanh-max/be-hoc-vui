@@ -1,26 +1,178 @@
-import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const dataDir = path.join(__dirname, 'data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+const rawDatabaseUrl = String(process.env.DATABASE_URL || '').trim();
+const requirePostgres =
+  process.env.REQUIRE_POSTGRES === 'true' ||
+  (process.env.RENDER === 'true' && process.env.ALLOW_SQLITE_ON_RENDER !== 'true');
+if (requirePostgres && !rawDatabaseUrl) {
+  throw new Error('DATABASE_URL is required in production (Render). Refusing to fall back to ephemeral SQLite.');
 }
 
-const dbPath = process.env.BEHOCVUI_DB_PATH || path.join(dataDir, 'behocvui.db');
-export const db = new DatabaseSync(dbPath);
+export const dbDriver = rawDatabaseUrl ? 'postgres' : 'sqlite';
+let pool;
+let sqlite;
+if (dbDriver === 'postgres') {
+  let url;
+  try {
+    url = new URL(rawDatabaseUrl);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error();
+  } catch {
+    throw new Error('DATABASE_URL must be a PostgreSQL connection URL.');
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  pool = new pg.Pool({
+    connectionString: url.href,
+    ssl: local ? false : { rejectUnauthorized: true },
+  });
+} else {
+  const { DatabaseSync } = await import('node:sqlite');
+  const filename = process.env.BEHOCVUI_DB_PATH ||
+    fileURLToPath(new URL('./data/behocvui.db', import.meta.url));
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  sqlite = new DatabaseSync(filename);
+  sqlite.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+}
 
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
+// The SQLite connection must stay exclusive across awaits inside a transaction.
+let sqliteQueue = Promise.resolve();
+function exclusive(work) {
+  const result = sqliteQueue.then(work);
+  sqliteQueue = result.catch(() => {});
+  return result;
+}
 
+export function convertPlaceholders(sql) {
+  let out = '';
+  let index = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    if (inLineComment) {
+      out += ch;
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      out += ch;
+      if (ch === '*' && next === '/') {
+        out += next;
+        i++;
+        inBlockComment = false;
+      }
+      continue;
+    }
+    if (inSingle) {
+      out += ch;
+      if (ch === "'" && next === "'") {
+        out += next;
+        i++;
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (inDouble) {
+      out += ch;
+      if (ch === '"' && next === '"') {
+        out += next;
+        i++;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+
+    if (ch === '-' && next === '-') {
+      out += '--';
+      i++;
+      inLineComment = true;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      out += '/*';
+      i++;
+      inBlockComment = true;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '?') {
+      out += '$' + ++index;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function methods(connection) {
+  async function run(sql, params, rows) {
+    if (sqlite) {
+      const statement = connection.prepare(sql);
+      return rows ? statement.all(...params) : statement.run(...params).changes;
+    }
+    const result = await connection.query(convertPlaceholders(sql), params);
+    return rows ? result.rows : result.rowCount;
+  }
+  return {
+    queryAll: (sql, ...params) => run(sql, params, true),
+    queryOne: async (sql, ...params) => (await run(sql, params, true))[0],
+    execute: (sql, ...params) => run(sql, params, false),
+  };
+}
+
+export async function transaction(work) {
+  async function perform() {
+    const connection = sqlite || await pool.connect();
+    const command = sql => sqlite ? connection.exec(sql) : connection.query(sql);
+    try {
+      await command(sqlite ? 'BEGIN IMMEDIATE' : 'BEGIN');
+      const result = await work(methods(connection));
+      await command('COMMIT');
+      return result;
+    } catch (error) {
+      await command('ROLLBACK');
+      throw error;
+    } finally {
+      if (pool) connection.release();
+    }
+  }
+  return sqlite ? exclusive(perform) : perform();
+}
+
+const direct = methods(sqlite || pool);
+function dispatch(method, args) {
+  return sqlite ? exclusive(() => direct[method](...args)) : direct[method](...args);
+}
+export const queryOne = (...args) => dispatch('queryOne', args);
+export const queryAll = (...args) => dispatch('queryAll', args);
+export const execute = (...args) => dispatch('execute', args);
+export const db = { queryOne, queryAll, execute, transaction,
+  close: () => sqlite ? exclusive(() => sqlite.close()) : pool.end(),
+};
+
+const identity = sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY';
+const schema = `
   CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id ${identity},
     username TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     child_name TEXT NOT NULL,
@@ -36,7 +188,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS child_profiles (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id ${identity},
     user_id INTEGER NOT NULL,
     child_name TEXT NOT NULL,
     grade INTEGER NOT NULL DEFAULT 1,
@@ -73,7 +225,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS activity_logs_v2 (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id ${identity},
     profile_id INTEGER NOT NULL,
     lesson_id TEXT NOT NULL,
     lesson_title TEXT NOT NULL,
@@ -89,7 +241,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS parent_rewards (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id ${identity},
     user_id INTEGER NOT NULL,
     title TEXT NOT NULL,
     emoji TEXT NOT NULL DEFAULT '🎁',
@@ -99,7 +251,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS reward_redemptions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id ${identity},
     profile_id INTEGER NOT NULL,
     reward_title TEXT NOT NULL,
     reward_emoji TEXT NOT NULL DEFAULT '🎁',
@@ -128,7 +280,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS attempt_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id ${identity},
     client_event_id TEXT NOT NULL UNIQUE,
     profile_id INTEGER NOT NULL,
     session_id TEXT NOT NULL,
@@ -208,10 +360,10 @@ db.exec(`
     PRIMARY KEY (profile_id, skill_id),
     FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
   );
-`);
+`;
 
-function ensureDefaultRewards(userId) {
-  const existing = db.prepare('SELECT id FROM parent_rewards WHERE user_id = ?').all(userId);
+async function ensureDefaultRewards(db, userId) {
+  const existing = await db.queryAll('SELECT id FROM parent_rewards WHERE user_id = ?', userId);
   if (existing.length > 0) return;
   const nowIso = new Date().toISOString();
   const defaults = [
@@ -219,36 +371,34 @@ function ensureDefaultRewards(userId) {
     ['Đi ăn kem cùng bố mẹ', '🍦', 15],
     ['Chọn 1 quyển truyện tranh mới', '📚', 25],
   ];
-  const ins = db.prepare(
-    'INSERT INTO parent_rewards (user_id, title, emoji, star_cost, created_at) VALUES (?, ?, ?, ?, ?)'
-  );
+  const ins = 'INSERT INTO parent_rewards (user_id, title, emoji, star_cost, created_at) VALUES (?, ?, ?, ?, ?)';
   for (const [title, emoji, cost] of defaults) {
-    ins.run(userId, title, emoji, cost, nowIso);
+    await db.execute(ins, userId, title, emoji, cost, nowIso);
   }
 }
 
-function runMigrations() {
-  const userCols = db.prepare('PRAGMA table_info(users)').all();
+async function runMigrations(db) {
+  const userCols = sqlite
+    ? await db.queryAll('PRAGMA table_info(users)')
+    : await db.queryAll("SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users'");
   if (!userCols.some((c) => c.name === 'eye_break_minutes')) {
-    db.exec('ALTER TABLE users ADD COLUMN eye_break_minutes INTEGER NOT NULL DEFAULT 20;');
+    await db.execute('ALTER TABLE users ADD COLUMN eye_break_minutes INTEGER NOT NULL DEFAULT 20;');
   }
 
-  const profileCols = db.prepare('PRAGMA table_info(child_profiles)').all();
+  const profileCols = sqlite
+    ? await db.queryAll('PRAGMA table_info(child_profiles)')
+    : await db.queryAll("SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'child_profiles'");
   if (!profileCols.some((c) => c.name === 'accessory')) {
-    db.exec("ALTER TABLE child_profiles ADD COLUMN accessory TEXT NOT NULL DEFAULT '';");
+    await db.execute("ALTER TABLE child_profiles ADD COLUMN accessory TEXT NOT NULL DEFAULT '';");
   }
 
-  const users = db.prepare('SELECT * FROM users').all();
+  const users = await db.queryAll('SELECT * FROM users');
   for (const u of users) {
-    ensureDefaultRewards(u.id);
-    const existingProfiles = db
-      .prepare('SELECT id FROM child_profiles WHERE user_id = ?')
-      .all(u.id);
+    await ensureDefaultRewards(db, u.id);
+    const existingProfiles = await db.queryAll('SELECT id FROM child_profiles WHERE user_id = ?', u.id);
     if (existingProfiles.length === 0) {
-      db.prepare(
-        `INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
-         VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`
-      ).run(
+      await db.execute(`INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
+         VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`,
         u.id,
         u.child_name,
         u.grade,
@@ -297,80 +447,94 @@ export function getYesterdayStr() {
   return `${y}-${m}-${d}`;
 }
 
+export const IDENTITY_TABLES = [
+  'users',
+  'child_profiles',
+  'activity_logs_v2',
+  'parent_rewards',
+  'reward_redemptions',
+  'attempt_events',
+];
+
+export async function syncPostgresSequences(conn = db) {
+  if (dbDriver !== 'postgres') return;
+  for (const table of IDENTITY_TABLES) {
+    await conn.queryOne(
+      `SELECT setval(
+         pg_get_serial_sequence('${table}', 'id'),
+         COALESCE((SELECT MAX(id) FROM ${table}), 1),
+         (SELECT COUNT(*) > 0 FROM ${table})
+       )`
+    );
+  }
+}
+
 export { ensureDefaultRewards };
 
-runMigrations();
 
-function seedDemoUser() {
-  let demoUser = db.prepare('SELECT * FROM users WHERE username = ?').get('behocvui');
+
+async function seedDemoUser(db) {
+  let demoUser = await db.queryOne('SELECT * FROM users WHERE username = ?', 'behocvui');
   const today = getTodayStr();
   const nowIso = new Date().toISOString();
 
   if (!demoUser) {
-    const info = db
-      .prepare(
-        `INSERT INTO users (username, password_hash, child_name, grade, avatar, parent_pin, daily_goal, eye_break_minutes, total_stars, streak_days, last_study_date, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run('behocvui', hashPassword('123456'), 'Bé Minh Khôi', 3, '🦊', '1234', 3, 20, 12, 4, today, nowIso);
+    const info = await db.queryOne(`INSERT INTO users (username, password_hash, child_name, grade, avatar, parent_pin, daily_goal, eye_break_minutes, total_stars, streak_days, last_study_date, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING id`, 'behocvui', hashPassword('123456'), 'Bé Minh Khôi', 3, '🦊', '1234', 3, 20, 12, 4, today, nowIso);
 
-    const userId = Number(info.lastInsertRowid);
-    ensureDefaultRewards(userId);
+    if (info) {
+      const userId = Number(info.id);
+      await ensureDefaultRewards(db, userId);
 
-    const p1 = db
-      .prepare(
-        `INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
-         VALUES (?, ?, ?, ?, '👑', ?, ?, ?, ?, ?)`
-      )
-      .run(userId, 'Bé Minh Khôi', 3, '🦊', 3, 12, 4, today, nowIso);
+      const p1 = await db.queryOne(`INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
+           VALUES (?, ?, ?, ?, '👑', ?, ?, ?, ?, ?) RETURNING id`, userId, 'Bé Minh Khôi', 3, '🦊', 3, 12, 4, today, nowIso);
 
-    const p1Id = Number(p1.lastInsertRowid);
+      const p1Id = Number(p1.id);
 
-    const sampleProgress = [
-      ['math-3-std-1', 'math', 3, 'standard', 5, 5, 3, 1, nowIso],
-      ['vietnamese-3-std-1', 'vietnamese', 3, 'standard', 4, 5, 2, 1, nowIso],
-      ['english-3-std-1', 'english', 3, 'standard', 5, 5, 3, 1, nowIso],
-    ];
-    const insertProg = db.prepare(
-      `INSERT INTO lesson_progress_v2 (profile_id, lesson_id, subject, grade, level, best_score, total_questions, stars, attempts, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    for (const row of sampleProgress) {
-      insertProg.run(p1Id, ...row);
+      const sampleProgress = [
+        ['math-3-std-1', 'math', 3, 'standard', 5, 5, 3, 1, nowIso],
+        ['vietnamese-3-std-1', 'vietnamese', 3, 'standard', 4, 5, 2, 1, nowIso],
+        ['english-3-std-1', 'english', 3, 'standard', 5, 5, 3, 1, nowIso],
+      ];
+      const insertProg = `INSERT INTO lesson_progress_v2 (profile_id, lesson_id, subject, grade, level, best_score, total_questions, stars, attempts, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, lesson_id) DO NOTHING`;
+      for (const row of sampleProgress) {
+        await db.execute(insertProg, p1Id, ...row);
+      }
+
+      const sampleLogs = [
+        ['math-3-std-1', 'Bảng nhân, chia 6, 7, 8, 9 & Nhân số có 2-3 chữ số', 'math', 3, 'standard', 5, 5, 3, 135, nowIso],
+        ['vietnamese-3-std-1', 'Biện pháp So sánh, Câu khiến & Câu cảm', 'vietnamese', 3, 'standard', 4, 5, 2, 118, nowIso],
+        ['english-3-std-1', 'Hello, Ages & School Things', 'english', 3, 'standard', 5, 5, 3, 102, nowIso],
+      ];
+      const insertLog = `INSERT INTO activity_logs_v2 (profile_id, lesson_id, lesson_title, subject, grade, level, score, total_questions, stars_earned, duration_seconds, studied_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      for (const row of sampleLogs) {
+        await db.execute(insertLog, p1Id, ...row);
+      }
     }
 
-    const sampleLogs = [
-      ['math-3-std-1', 'Bảng nhân, chia 6, 7, 8, 9 & Nhân số có 2-3 chữ số', 'math', 3, 'standard', 5, 5, 3, 135, nowIso],
-      ['vietnamese-3-std-1', 'Biện pháp So sánh, Câu khiến & Câu cảm', 'vietnamese', 3, 'standard', 4, 5, 2, 118, nowIso],
-      ['english-3-std-1', 'Hello, Ages & School Things', 'english', 3, 'standard', 5, 5, 3, 102, nowIso],
-    ];
-    const insertLog = db.prepare(
-      `INSERT INTO activity_logs_v2 (profile_id, lesson_id, lesson_title, subject, grade, level, score, total_questions, stars_earned, duration_seconds, studied_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    for (const row of sampleLogs) {
-      insertLog.run(p1Id, ...row);
-    }
-
-    demoUser = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    demoUser = await db.queryOne('SELECT * FROM users WHERE username = ?', 'behocvui');
   } else {
-    ensureDefaultRewards(demoUser.id);
+    await ensureDefaultRewards(db, demoUser.id);
   }
 
-  const demoProfiles = db.prepare('SELECT * FROM child_profiles WHERE user_id = ?').all(demoUser.id);
+  if (!demoUser) return;
+  const demoProfiles = await db.queryAll('SELECT * FROM child_profiles WHERE user_id = ?', demoUser.id);
   if (demoProfiles.length === 1) {
-    const p2 = db
-      .prepare(
-        `INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
-         VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`
-      )
-      .run(demoUser.id, 'Bé Bảo An', 1, '🐰', 2, 3, 2, today, nowIso);
-    const p2Id = Number(p2.lastInsertRowid);
-    db.prepare(
-      `INSERT INTO lesson_progress_v2 (profile_id, lesson_id, subject, grade, level, best_score, total_questions, stars, attempts, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(p2Id, 'math-1-std-1', 'math', 1, 'standard', 5, 5, 3, 1, nowIso);
+    const p2 = await db.queryOne(`INSERT INTO child_profiles (user_id, child_name, grade, avatar, accessory, daily_goal, total_stars, streak_days, last_study_date, created_at)
+         VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?) RETURNING id`, demoUser.id, 'Bé Bảo An', 1, '🐰', 2, 3, 2, today, nowIso);
+    const p2Id = Number(p2.id);
+    await db.execute(`INSERT INTO lesson_progress_v2 (profile_id, lesson_id, subject, grade, level, best_score, total_questions, stars, attempts, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, lesson_id) DO NOTHING`, p2Id, 'math-1-std-1', 'math', 1, 'standard', 5, 5, 3, 1, nowIso);
   }
 }
 
-seedDemoUser();
+await transaction(async db => {
+  if (pool) await db.execute('SELECT pg_advisory_xact_lock(19465001)');
+  for (const statement of schema.split(';').filter(sql => sql.trim())) {
+    await db.execute(statement);
+  }
+  await runMigrations(db);
+  await seedDemoUser(db);
+});
