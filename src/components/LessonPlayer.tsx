@@ -1176,8 +1176,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </div>
           )}
 
-          {/* Hint toggle before checking (disabled in exam mode to keep realistic) */}
-          {!isChecked && !lesson.isExam && (
+          {/* Hint toggle before checking (disabled in exam mode or during scaffold) */}
+          {!isChecked && !scaffoldMode && !lesson.isExam && (
             <div>
               {!showHint ? (
                 <button
@@ -1197,8 +1197,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </div>
           )}
 
-          {/* Feedback & Explanation (Duolingo-style slide-up panel) */}
-          {isChecked && (
+          {/* Feedback & Explanation (Duolingo-style slide-up panel; hidden while doing scaffold question so main answer & next button are not exposed) */}
+          {isChecked && !scaffoldMode && (
             <div
               className={`p-5 rounded-3xl border-2 space-y-2.5 animate-slide-up shadow-md ${
                 isCorrect
