@@ -5,7 +5,9 @@ import {
   Dices,
   FileCheck2,
   Flame,
+  Gamepad2,
   Gift,
+  Heart,
   LogOut,
   Map as MapIcon,
   Puzzle,
@@ -38,6 +40,8 @@ import { EyeCareModal } from './components/EyeCareModal';
 import { SagaMap } from './components/SagaMap';
 import { CarryMathModal } from './components/CarryMathModal';
 import { ConfettiBurst } from './components/ConfettiBurst';
+import { BubblePopGame } from './components/BubblePopGame';
+import { PetRoomModal } from './components/PetRoomModal';
 import { isSoundEnabled, playClickSound, playSuccessFanfare, setSoundEnabled } from './utils/sound';
 
 type NavTab = 'map' | 'practice' | 'advanced' | 'rewards' | 'parent';
@@ -65,6 +69,8 @@ export function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [showEyeBreak, setShowEyeBreak] = useState(false);
   const [showCarryModal, setShowCarryModal] = useState(false);
+  const [showBubbleGame, setShowBubbleGame] = useState(false);
+  const [showPetRoom, setShowPetRoom] = useState(false);
   const [treasureToast, setTreasureToast] = useState('');
   const [confettiActive, setConfettiActive] = useState(false);
 
@@ -277,6 +283,27 @@ export function App() {
     return { starsEarned: res.starsEarned, starDelta: res.starDelta };
   }
 
+  async function handleFinishBubbleGame(result: {
+    score: number;
+    totalQuestions: number;
+    durationSeconds: number;
+  }) {
+    const res = await api.completeLesson({
+      lessonId: `dynamic-bubble-${selectedGrade}-${Date.now()}`,
+      lessonTitle: `Mini-Game Bắn Bong Bóng Kiến Thức · Lớp ${selectedGrade}`,
+      subject: selectedSubject,
+      grade: selectedGrade,
+      level: 'standard',
+      score: result.score,
+      totalQuestions: result.totalQuestions,
+      durationSeconds: result.durationSeconds,
+    });
+    setUser(res.user);
+    setProgress(res.progress);
+    setTodayLessonsCompleted(res.todayLessonsCompleted);
+    return { starsEarned: res.starsEarned, starDelta: res.starDelta };
+  }
+
   const subjectGradeLessons = useMemo(() => {
     return allLessons
       .filter((l) => l.grade === selectedGrade && l.subject === selectedSubject)
@@ -305,15 +332,15 @@ export function App() {
   }
 
   const currentTreasureKey = `treasure-${selectedGrade}-${selectedSubject}`;
-  // Wider container when in Parent / Lesson / Rewards on tablet/PC, sleek portrait Saga frame on Map
-  const isWideView = Boolean(activeLesson) || activeTab === 'parent' || activeTab === 'rewards';
+  // Wider container when in Parent / Lesson / Rewards / Bubble Game on tablet/PC, sleek portrait Saga frame on Map
+  const isWideView = Boolean(activeLesson) || showBubbleGame || activeTab === 'parent' || activeTab === 'rewards';
 
   const bottomTabs: { id: NavTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'map', label: 'Bản đồ', icon: <MapIcon className="w-6 h-6" /> },
     {
       id: 'practice',
-      label: 'Luyện tập',
-      icon: <Calculator className="w-6 h-6" />,
+      label: 'Chơi & Học',
+      icon: <Gamepad2 className="w-6 h-6" />,
       badge: wrongQuestions.length > 0 ? wrongQuestions.length : undefined,
     },
     { id: 'advanced', label: 'Nâng cao', icon: <Sparkles className="w-6 h-6" /> },
@@ -369,7 +396,18 @@ export function App() {
 
               {profileMenuOpen && (
                 <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-60 bg-white rounded-3xl border-4 border-pink-200 shadow-2xl p-2.5 z-50 space-y-1.5 animate-pop">
-                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setShowPetRoom(true);
+                    }}
+                    className="btn-3d w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-pink-400 to-rose-500 border-rose-700 text-white font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Heart className="w-4 h-4 fill-white" />
+                    Vào Phòng Thú Cưng ({user.avatar})
+                  </button>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 text-center pt-1">
                     Hồ sơ các bé ({user.profiles.length})
                   </p>
                   {user.profiles.map((p) => (
@@ -423,8 +461,17 @@ export function App() {
         )}
 
         {/* MAIN SCROLLABLE VIEWPORT */}
-        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
-          {activeLesson ? (
+        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
+          {showBubbleGame ? (
+            <div className="p-3 sm:p-6">
+              <BubblePopGame
+                grade={selectedGrade}
+                subject={selectedSubject}
+                onExit={() => setShowBubbleGame(false)}
+                onFinish={handleFinishBubbleGame}
+              />
+            </div>
+          ) : activeLesson ? (
             <div className="p-3 sm:p-6">
               <LessonPlayer
                 lesson={activeLesson}
@@ -467,9 +514,9 @@ export function App() {
             <div className="p-4 sm:p-6 space-y-4 animate-pop">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-800">Luyện tập nhanh</h2>
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-800">🎮 Chơi mà Học</h2>
                   <p className="text-xs font-bold text-slate-500">
-                    Đề mới không trùng lặp cho {user.childName} · Lớp {selectedGrade}
+                    Vừa chơi game vui vừa rèn trí nhớ cho {user.childName} · Lớp {selectedGrade}
                   </p>
                 </div>
                 <select
@@ -483,6 +530,39 @@ export function App() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Highlighted Fun Mini-Games Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowBubbleGame(true)}
+                  className="btn-3d btn-shine p-4 rounded-3xl bg-gradient-to-br from-[#FF4DA6] to-[#E11D74] border-pink-900 text-white text-left flex items-center justify-between gap-3 shadow-md cursor-pointer"
+                >
+                  <div className="space-y-1">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[10px] font-black">
+                      🔥 MINI-GAME 45 GIÂY
+                    </span>
+                    <h3 className="text-lg font-black leading-tight">Bắn Bong Bóng Kiến Thức</h3>
+                    <p className="text-xs font-bold text-pink-100">Chạm nổ bóng đúng · Tích Combo & Sao!</p>
+                  </div>
+                  <span className="text-4xl animate-float shrink-0">🎈</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPetRoom(true)}
+                  className="btn-3d p-4 rounded-3xl bg-gradient-to-br from-violet-400 to-purple-600 border-purple-900 text-white text-left flex items-center justify-between gap-3 shadow-md cursor-pointer"
+                >
+                  <div className="space-y-1">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[10px] font-black">
+                      🐾 NUÔI THÚ CƯNG
+                    </span>
+                    <h3 className="text-lg font-black leading-tight">Phòng bạn {user.avatar}</h3>
+                    <p className="text-xs font-bold text-purple-100">Cho ăn, vuốt ve & học để lên cấp!</p>
+                  </div>
+                  <span className="text-4xl animate-float shrink-0">{user.avatar}</span>
+                </button>
               </div>
 
               <div className="space-y-3">
@@ -675,6 +755,7 @@ export function App() {
                   type="button"
                   onClick={() => {
                     setActiveLesson(null);
+                    setShowBubbleGame(false);
                     setDynamicMode(null);
                     setActiveTab(tab.id);
                   }}
@@ -709,6 +790,15 @@ export function App() {
         open={showCarryModal}
         onClose={() => setShowCarryModal(false)}
         onSelect={handleSelectCarryDifficulty}
+      />
+
+      <PetRoomModal
+        open={showPetRoom}
+        childName={user.childName}
+        avatar={user.avatar}
+        accessory={user.accessory}
+        totalStars={user.totalStars}
+        onClose={() => setShowPetRoom(false)}
       />
 
       <EyeCareModal

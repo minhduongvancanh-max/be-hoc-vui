@@ -1,0 +1,316 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Heart, RotateCcw, Sparkles, Star, Timer } from 'lucide-react';
+import { Grade, SubjectId } from '../types';
+import { allLessons } from '../data/curriculum';
+import { generateDynamicMathQuestions } from '../data/mathGenerator';
+import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
+import { ConfettiBurst } from './ConfettiBurst';
+
+interface BubblePopGameProps {
+  grade: Grade;
+  subject: SubjectId;
+  onExit: () => void;
+  onFinish: (result: { score: number; totalQuestions: number; durationSeconds: number }) => Promise<{
+    starsEarned: number;
+    starDelta: number;
+  }>;
+}
+
+interface RoundItem {
+  prompt: string;
+  options: string[];
+  correctAnswer: string;
+}
+
+const BUBBLE_STYLES = [
+  'from-pink-400 to-rose-500 border-pink-200',
+  'from-sky-400 to-blue-500 border-sky-200',
+  'from-amber-400 to-orange-500 border-amber-200',
+  'from-emerald-400 to-teal-500 border-emerald-200',
+];
+
+function shuffle<T>(arr: T[]): T[] {
+  const c = [...arr];
+  for (let i = c.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [c[i], c[j]] = [c[j], c[i]];
+  }
+  return c;
+}
+
+export const BubblePopGame: React.FC<BubblePopGameProps> = ({
+  grade,
+  subject,
+  onExit,
+  onFinish,
+}) => {
+  const [phase, setPhase] = useState<'playing' | 'done'>('playing');
+  const [roundIdx, setRoundIdx] = useState(0);
+  const [score, setScore] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [hearts, setHearts] = useState(3);
+  const [timeLeft, setTimeLeft] = useState(45);
+  const [poppedText, setPoppedText] = useState<string | null>(null);
+  const [wrongOpt, setWrongOpt] = useState<string | null>(null);
+  const [earnedStars, setEarnedStars] = useState(0);
+  const [seed, setSeed] = useState(0);
+
+  const finishedRef = useRef(false);
+  const scoreRef = useRef(0);
+
+  useEffect(() => {
+    scoreRef.current = score;
+  }, [score]);
+
+  const rounds: RoundItem[] = useMemo(() => {
+    const mathQs = generateDynamicMathQuestions(grade, 8)
+      .filter((q) => q.type === 'choice' && q.options && q.options.length >= 2)
+      .map((q) => ({
+        prompt: q.prompt,
+        options: q.options!,
+        correctAnswer: q.correctAnswer,
+      }));
+
+    const otherQs = allLessons
+      .filter((l) => l.grade === grade)
+      .flatMap((l) => l.questions)
+      .filter((q) => q.type === 'choice' && q.options && q.options.length >= 2 && q.prompt.length < 110)
+      .map((q) => ({
+        prompt: q.prompt,
+        options: q.options!,
+        correctAnswer: q.correctAnswer,
+      }));
+
+    const combined = subject === 'math' ? [...mathQs, ...otherQs] : [...otherQs, ...mathQs];
+    return shuffle(combined).slice(0, 12);
+  }, [grade, subject, seed]);
+
+  const currentRound = rounds[roundIdx];
+
+  async function finishGame(finalScore: number, elapsed: number) {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setPhase('done');
+    const totalTarget = Math.min(8, rounds.length || 8);
+    try {
+      const res = await onFinish({
+        score: Math.min(finalScore, totalTarget),
+        totalQuestions: totalTarget,
+        durationSeconds: Math.max(10, elapsed),
+      });
+      setEarnedStars(res.starsEarned);
+      playSuccessFanfare();
+    } catch {
+      setEarnedStars(finalScore >= 5 ? 3 : finalScore >= 3 ? 2 : 1);
+    }
+  }
+
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const t = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(t);
+          finishGame(scoreRef.current, 45);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [phase]);
+
+  function handleBubbleTap(opt: string) {
+    if (phase !== 'playing' || !currentRound || poppedText) return;
+
+    if (opt === currentRound.correctAnswer) {
+      playCorrectSound();
+      const nextScore = score + 1;
+      setScore(nextScore);
+      setCombo((c) => c + 1);
+      setPoppedText(opt);
+
+      window.setTimeout(() => {
+        setPoppedText(null);
+        if (roundIdx + 1 >= rounds.length) {
+          finishGame(nextScore, 45 - timeLeft);
+        } else {
+          setRoundIdx((i) => i + 1);
+        }
+      }, 420);
+    } else {
+      playWrongSound();
+      setCombo(0);
+      setWrongOpt(opt);
+      const nextHearts = hearts - 1;
+      setHearts(nextHearts);
+      window.setTimeout(() => setWrongOpt(null), 400);
+      if (nextHearts <= 0) {
+        finishGame(score, 45 - timeLeft);
+      }
+    }
+  }
+
+  function handleReplay() {
+    finishedRef.current = false;
+    setPhase('playing');
+    setRoundIdx(0);
+    setScore(0);
+    setCombo(0);
+    setHearts(3);
+    setTimeLeft(45);
+    setPoppedText(null);
+    setWrongOpt(null);
+    setSeed((s) => s + 1);
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-4 animate-pop">
+      <ConfettiBurst active={phase === 'done' && earnedStars >= 2} />
+
+      {/* Top Game Bar */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onExit}
+          className="px-3.5 py-2 rounded-2xl bg-white border-2 border-slate-200 font-black text-xs text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Thoát game
+        </button>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-white border-2 border-rose-200">
+            {[1, 2, 3].map((h) => (
+              <Heart
+                key={h}
+                className={`w-4 h-4 transition-all ${
+                  h <= hearts ? 'text-rose-500 fill-rose-500' : 'text-slate-200 fill-slate-200'
+                }`}
+              />
+            ))}
+          </div>
+
+          <div
+            className={`px-3 py-1.5 rounded-full font-black text-xs inline-flex items-center gap-1 border-2 ${
+              timeLeft <= 10
+                ? 'bg-rose-500 border-rose-600 text-white animate-pulse'
+                : 'bg-white border-sky-200 text-sky-700'
+            }`}
+          >
+            <Timer className="w-3.5 h-3.5" />
+            {timeLeft}s
+          </div>
+
+          <div className="px-3 py-1.5 rounded-full bg-amber-400 text-white font-black text-xs shadow-xs">
+            🎈 {score} điểm
+          </div>
+        </div>
+      </div>
+
+      {phase === 'playing' && currentRound ? (
+        <div className="relative rounded-[2.25rem] border-4 border-white shadow-xl overflow-hidden bg-gradient-to-b from-sky-300 via-sky-200 to-indigo-100 p-5 sm:p-6 min-h-[490px] flex flex-col justify-between">
+          {/* Decorative clouds */}
+          <div className="pointer-events-none absolute top-16 left-4 text-3xl opacity-50 animate-cloud">☁️</div>
+          <div className="pointer-events-none absolute top-28 right-6 text-3xl opacity-50 animate-cloud-slow">☁️</div>
+
+          {/* Question Cloud Banner */}
+          <div className="relative z-10 bg-white/95 backdrop-blur-md rounded-3xl border-2 border-white shadow-md p-4 text-center space-y-1.5">
+            <div className="flex items-center justify-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-pink-100 text-pink-700 text-[11px] font-black">
+                🎈 Bắn Bóng Kiến Thức · Lớp {grade}
+              </span>
+              {combo >= 2 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-orange-500 text-white text-[11px] font-black animate-pop">
+                  🔥 Combo x{combo}!
+                </span>
+              )}
+            </div>
+            <h3 className="text-base sm:text-xl font-black text-slate-800 leading-snug">
+              {currentRound.prompt}
+            </h3>
+          </div>
+
+          {/* Floating Candy Bubbles Grid */}
+          <div className="relative z-10 grid grid-cols-2 gap-4 my-6">
+            {currentRound.options.map((opt, idx) => {
+              const isPopped = poppedText === opt;
+              const isWrong = wrongOpt === opt;
+              const delay = `${idx * 0.35}s`;
+              return (
+                <button
+                  key={`${roundIdx}-${opt}`}
+                  type="button"
+                  onClick={() => handleBubbleTap(opt)}
+                  style={{ animationDelay: delay }}
+                  className={`node-3d relative min-h-[108px] sm:min-h-[124px] p-4 rounded-[2rem] border-4 bg-gradient-to-b text-white font-black text-base sm:text-lg flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
+                    BUBBLE_STYLES[idx % BUBBLE_STYLES.length]
+                  } ${
+                    isPopped
+                      ? 'scale-125 opacity-0 duration-300'
+                      : isWrong
+                      ? 'animate-shake brightness-90'
+                      : 'animate-float'
+                  }`}
+                >
+                  {/* Glossy bubble shine dot */}
+                  <span className="pointer-events-none absolute top-2.5 left-4 w-5 h-2.5 rounded-full bg-white/45 -rotate-12" />
+                  <span className="leading-snug drop-shadow-xs">{opt}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="relative z-10 text-center text-xs font-extrabold text-sky-900/75">
+            Chạm thật nhanh vào quả bóng mang đáp án đúng trước khi hết giờ!
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-[2.25rem] border-4 border-pink-200 shadow-xl p-7 text-center space-y-5 animate-pop">
+          <div className="text-5xl animate-bounce">🎈🏆</div>
+          <div className="space-y-1">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
+              {score >= 6 ? 'Siêu xạ thủ Kiến Thức!' : 'Chơi vui quá bé ơi!'}
+            </h2>
+            <p className="text-slate-600 font-bold text-base">
+              Bé đã bắn nổ <span className="text-pink-600 font-black">{score} quả bóng đúng</span>!
+            </p>
+          </div>
+
+          <div className="flex items-center justify-center gap-2">
+            {[1, 2, 3].map((s) => (
+              <Star
+                key={s}
+                style={{ animationDelay: `${s * 140}ms` }}
+                className={`w-12 h-12 ${
+                  s <= earnedStars
+                    ? 'text-amber-400 fill-amber-400 animate-star-pop'
+                    : 'text-slate-200 fill-slate-100'
+                }`}
+              />
+            ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={handleReplay}
+              className="pill-glossy w-full sm:w-auto px-7 py-3.5 rounded-full bg-gradient-to-b from-[#FF4DA6] to-[#E11D74] border-2 border-white text-white font-black text-base inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-5 h-5" />
+              Chơi ván mới
+            </button>
+            <button
+              type="button"
+              onClick={onExit}
+              className="w-full sm:w-auto px-6 py-3.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-base inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Sparkles className="w-5 h-5 text-sky-600" />
+              Về góc Chơi & Học
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

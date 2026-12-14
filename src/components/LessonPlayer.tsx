@@ -21,6 +21,7 @@ import { speakText, stopSpeaking } from '../utils/speech';
 import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
+import { LuckyWheel } from './LuckyWheel';
 
 interface LessonPlayerProps {
   lesson: Lesson;
@@ -983,6 +984,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               )}
             </p>
           </div>
+
+          {earnedStars >= 2 && <LuckyWheel />}
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <button
