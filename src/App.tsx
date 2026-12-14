@@ -22,7 +22,7 @@ import { allLessons, SUBJECTS } from './data/curriculum';
 import { SLICE_GRADE1_ADD10, SLICE_GRADE4_EQUIV_FRACTIONS } from './data/verticalSlices';
 import { createCarryMathLesson, createDynamicMathLesson } from './data/mathGenerator';
 import { flushAttemptQueue } from './utils/attemptQueue';
-import { createInteractivePracticeLesson, createMockExamLesson } from './data/examGenerator';
+import { createInteractivePracticeLesson, createMathExamLesson, createMockExamLesson } from './data/examGenerator';
 import {
   CarryDifficulty,
   Grade,
@@ -64,7 +64,7 @@ export function App() {
   const [selectedSubject, setSelectedSubject] = useState<SubjectId>('math');
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [dynamicMode, setDynamicMode] = useState<
-    'math' | 'interactive' | 'exam' | 'carry-easy' | 'carry-hard' | null
+    'math' | 'interactive' | 'exam' | 'exam-math' | 'carry-easy' | 'carry-hard' | null
   >(null);
 
   const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
@@ -179,12 +179,14 @@ export function App() {
     setSoundEnabled(next);
   }
 
-  function launchDynamic(mode: 'math' | 'interactive' | 'exam' | 'carry-easy' | 'carry-hard') {
+  function launchDynamic(mode: 'math' | 'interactive' | 'exam' | 'exam-math' | 'carry-easy' | 'carry-hard') {
     setDynamicMode(mode);
     if (mode === 'math') {
       setActiveLesson(createDynamicMathLesson(selectedGrade));
     } else if (mode === 'interactive') {
       setActiveLesson(createInteractivePracticeLesson(selectedGrade));
+    } else if (mode === 'exam-math') {
+      setActiveLesson(createMathExamLesson(selectedGrade));
     } else if (mode === 'exam') {
       setActiveLesson(createMockExamLesson(selectedGrade));
     } else if (mode === 'carry-easy') {
@@ -521,7 +523,7 @@ export function App() {
               onStartBonusStage={() =>
                 launchDynamic(selectedSubject === 'math' ? 'math' : 'interactive')
               }
-              onStartCastleExam={() => launchDynamic('exam')}
+              onStartCastleExam={() => launchDynamic(selectedSubject === 'math' ? 'exam-math' : 'exam')}
             />
           ) : activeTab === 'practice' ? (
             <div className="p-4 sm:p-6 space-y-4 animate-pop">

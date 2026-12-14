@@ -173,8 +173,8 @@ export const SagaMap: React.FC<SagaMapProps> = ({
   nodes.push({
     key: `castle-${grade}-${subject}`,
     stepNum: 6,
-    title: `Lâu đài Thi thử · Lớp ${grade}`,
-    subtitle: '10 câu tổng hợp 3 môn · Thời gian 10 phút',
+    title: subject === 'math' ? `Kiểm tra cuối phần Toán · Lớp ${grade}` : `Lâu đài Thi thử · Lớp ${grade}`,
+    subtitle: subject === 'math' ? '10 câu Toán · 10 phút' : '10 câu tổng hợp 3 môn · Thời gian 10 phút',
     kind: 'castle',
     stars: 0,
     completed: false,

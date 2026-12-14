@@ -230,6 +230,25 @@ export function createInteractivePracticeLesson(grade: Grade): Lesson {
   };
 }
 
+export function createMathExamLesson(grade: Grade): Lesson {
+  return {
+    id: `exam-math-${grade}-${Date.now()}`,
+    subject: 'math',
+    grade,
+    level: 'advanced',
+    order: 100,
+    title: `Kiểm tra cuối phần Toán · Lớp ${grade}`,
+    subtitle: '10 câu Toán · 10 phút',
+    durationMinutes: 10,
+    curriculumTag: `Toán · Lớp ${grade}`,
+    keyPoints: ['Bé có 10 phút để làm 10 câu Toán.'],
+    questions: generateDynamicMathQuestions(grade, 10),
+    isExam: true,
+    timeLimitSeconds: 600,
+    isDynamic: true,
+  };
+}
+
 export function createMockExamLesson(grade: Grade): Lesson {
   const gradePool = allLessons.filter((l) => l.grade === grade);
   const vnQuestions = shuffle(
