@@ -5,8 +5,21 @@ import { AVATAR_CHOICES, GRADE_LABELS } from '../data/curriculum';
 import { Grade, UserProfile } from '../types';
 
 interface AuthScreenProps {
-  onSuccess: (user: UserProfile) => void;
+  onSuccess: (user: UserProfile, pickedGrade?: Grade) => void;
 }
+
+const GRADE_PORTALS: {
+  grade: Grade;
+  emoji: string;
+  tagline: string;
+  colorClass: string;
+}[] = [
+  { grade: 1, emoji: '🌱', tagline: '300 ải · Khởi đầu', colorClass: 'mc-btn-emerald' },
+  { grade: 2, emoji: '🌲', tagline: '300 ải · Khám phá', colorClass: 'mc-btn-diamond' },
+  { grade: 3, emoji: '⛏️', tagline: '300 ải · Chinh phục', colorClass: 'mc-btn-gold' },
+  { grade: 4, emoji: '💎', tagline: '300 ải · Bứt phá', colorClass: 'mc-btn-diamond' },
+  { grade: 5, emoji: '🐉', tagline: '300 ải · Trạng Nguyên', colorClass: 'mc-btn-gold' },
+];
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -46,13 +59,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
     }
   }
 
-  async function handleQuickPlay() {
+  async function handleQuickPlay(pickedGrade: Grade) {
     setError('');
     setLoading(true);
     try {
       const res = await api.login({ username: 'behocvui', password: '123456' });
       saveToken(res.token);
-      onSuccess(res.user);
+      onSuccess(res.user, pickedGrade);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể vào chơi nhanh.');
     } finally {
@@ -122,9 +135,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
         </div>
 
         {/* Center Voxel Bim Dragon Emblem */}
-        <div className="relative z-10 flex justify-center my-2">
-          <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-2xl overflow-hidden border-[5px] border-[#4a2c12] shadow-2xl animate-float bg-[#38BDF8]"
-               style={{ boxShadow: '0 0 0 3px #facc15, 0 12px 24px rgba(0,0,0,0.4)' }}>
+        <div className="relative z-10 flex justify-center my-1">
+          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-[4px] border-[#4a2c12] shadow-2xl animate-float bg-[#38BDF8]"
+               style={{ boxShadow: '0 0 0 3px #facc15, 0 10px 20px rgba(0,0,0,0.4)' }}>
             <img
               src="/images/mc-bim-avatar.jpg"
               alt="Rồng Bim Voxel"
@@ -133,22 +146,38 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
           </div>
         </div>
 
-        {/* Bottom Big 3D Voxel Game Buttons (like Reference #1) */}
-        <div className="relative z-10 px-6 pb-6 pt-2 space-y-3">
+        {/* Bottom 5 Grade Portals (Chọn Lớp 1-5 ngay đầu trang) */}
+        <div className="relative z-10 px-4 pb-5 pt-1 space-y-2.5">
           {error && !showAuthModal && (
-            <div className="p-3 rounded-xl bg-rose-600 border-2 border-rose-900 text-white text-xs font-bold text-center shadow-md">
+            <div className="p-2.5 rounded-xl bg-rose-600 border-2 border-rose-900 text-white text-xs font-bold text-center shadow-md">
               {error}
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleQuickPlay}
-            className="mc-btn mc-btn-emerald w-full py-4 text-2xl tracking-wide cursor-pointer"
-          >
-            {loading ? 'Đang vào thế giới...' : 'Chơi'}
-          </button>
+          <div className="rounded-2xl bg-[#3c210b]/85 border-[3px] border-[#8c5829] p-3 shadow-xl backdrop-blur-xs">
+            <p className="text-center text-xs font-black uppercase tracking-wider text-[#FEF08A] mb-2">
+              🚪 Chọn cổng lớp của bé (300 ải / lớp)
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {GRADE_PORTALS.map((portal, idx) => (
+                <button
+                  key={portal.grade}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleQuickPlay(portal.grade)}
+                  className={`mc-btn ${portal.colorClass} ${
+                    idx === 4 ? 'col-span-2' : ''
+                  } py-2.5 px-3 text-left flex items-center justify-between gap-2 cursor-pointer`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="text-xl leading-none">{portal.emoji}</span>
+                    <span className="text-base font-black leading-tight">Lớp {portal.grade}</span>
+                  </span>
+                  <span className="text-[10px] font-extrabold opacity-90">{portal.tagline}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <button
             type="button"
@@ -157,13 +186,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
               setError('');
               setShowAuthModal(true);
             }}
-            className="mc-btn mc-btn-diamond w-full py-3.5 text-base tracking-wide cursor-pointer"
+            className="mc-btn mc-btn-wood w-full py-2.5 text-sm tracking-wide cursor-pointer"
           >
-            Lấy lại tiến trình chơi
+            🔑 Lấy lại tiến trình / Đăng nhập tài khoản riêng
           </button>
 
           <p className="text-center text-[11px] font-extrabold text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.75)]">
-            Tài khoản mẫu có sẵn 2 bé · PIN Phụ huynh: 1234
+            100 ải Toán · 100 ải Tiếng Việt · 100 ải Tiếng Anh · PIN Phụ huynh: 1234
           </p>
         </div>
 

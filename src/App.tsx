@@ -69,7 +69,7 @@ export function App() {
   const [treasureToast, setTreasureToast] = useState('');
   const [confettiActive, setConfettiActive] = useState(false);
 
-  async function loadSession(profileId?: number) {
+  async function loadSession(profileId?: number, overrideGrade?: Grade) {
     const token = getSavedToken();
     if (!token) {
       setBooting(false);
@@ -79,7 +79,7 @@ export function App() {
       const data = await api.me(profileId);
       saveProfileId(data.user.activeProfileId);
       setUser(data.user);
-      setSelectedGrade(data.user.grade);
+      setSelectedGrade(overrideGrade ?? data.user.grade);
       setProgress(data.progress);
       setTodayLessonsCompleted(data.todayLessonsCompleted);
       setClaimedTreasures(data.claimedTreasures || []);
@@ -139,7 +139,7 @@ export function App() {
   }, [progress]);
 
   const stages = useMemo(() => {
-    const base = journey(selectedGrade, selectedSubject, 15);
+    const base = journey(selectedGrade, selectedSubject, 100);
     let highestDone = 0;
     for (const s of base) {
       const isDone = s.activity === 'chest' ? claimedTreasures.includes(s.id) : Boolean(progressMap[s.id]);
@@ -159,15 +159,15 @@ export function App() {
         if (Number.isFinite(n)) highestDone = Math.max(highestDone, n);
       }
     }
-    const totalStages = highestDone >= 15 ? Math.ceil((highestDone + 5) / 5) * 5 : 15;
-    return totalStages > 15 ? journey(selectedGrade, selectedSubject, totalStages) : base;
+    const totalStages = highestDone >= 100 ? Math.ceil((highestDone + 5) / 5) * 5 : 100;
+    return totalStages > 100 ? journey(selectedGrade, selectedSubject, totalStages) : base;
   }, [selectedGrade, selectedSubject, progressMap, claimedTreasures]);
 
-  async function handleAuthSuccess(loggedUser: UserProfile) {
+  async function handleAuthSuccess(loggedUser: UserProfile, pickedGrade?: Grade) {
     saveProfileId(loggedUser.activeProfileId);
     setUser(loggedUser);
-    setSelectedGrade(loggedUser.grade);
-    await loadSession(loggedUser.activeProfileId);
+    setSelectedGrade(pickedGrade ?? loggedUser.grade);
+    await loadSession(loggedUser.activeProfileId, pickedGrade);
   }
 
   async function handleSwitchProfile(profileId: number) {

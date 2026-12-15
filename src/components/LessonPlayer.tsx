@@ -835,7 +835,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </h3>
 
             {/* Interactive Tutor Toolbar (evenly spaced) */}
-            <div className="flex items-center flex-wrap gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 flex-nowrap">
               <button
                 type="button"
                 onClick={() =>
@@ -844,14 +844,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN'
                   )
                 }
-                className={`px-3 py-1.5 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   speakingMode === 'normal'
                     ? 'bg-sky-500 border-sky-600 text-white'
                     : 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200'
                 }`}
               >
-                <Volume2 className="w-4 h-4" />
-                {speakingMode === 'normal' ? 'Đang đọc...' : 'Nghe đọc'}
+                <Volume2 className="w-3.5 h-3.5" />
+                {speakingMode === 'normal' ? 'Đọc...' : 'Nghe'}
               </button>
 
               <button
@@ -863,27 +863,27 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     0.66
                   )
                 }
-                className={`px-3 py-1.5 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   speakingMode === 'slow'
                     ? 'bg-emerald-500 border-emerald-600 text-white'
                     : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
                 }`}
               >
-                {speakingMode === 'slow' ? '🐢 Đang đọc chậm...' : '🐢 Nghe chậm'}
+                🐢 {speakingMode === 'slow' ? 'Chậm...' : 'Chậm'}
               </button>
 
               {(lesson.subject === 'english' || currentQ.spelling || lesson.grade <= 2) && (
                 <button
                   type="button"
                   onClick={startSpeakingPractice}
-                  className={`px-3 py-1.5 rounded-2xl border font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                  className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-all ${
                     listening
                       ? 'bg-rose-500 border-rose-600 text-white animate-pulse'
                       : 'bg-pink-50 hover:bg-pink-100 text-pink-700 border-pink-200'
                   }`}
                 >
-                  {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  {listening ? 'Đang nghe...' : 'Tập nói'}
+                  {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                  {listening ? 'Nghe...' : 'Nói'}
                 </button>
               )}
 
@@ -891,24 +891,24 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowScratchpad(true)}
-                  className="px-3 py-1.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
-                  <PenTool className="w-4 h-4" />
-                  Bảng nháp
+                  <PenTool className="w-3.5 h-3.5" />
+                  Nháp
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => setAutoRead((v) => !v)}
-                className={`px-3 py-1.5 rounded-2xl border font-extrabold text-[11px] cursor-pointer ${
+                className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] shrink-0 cursor-pointer ${
                   autoRead
                     ? 'bg-sky-600 border-sky-700 text-white'
                     : 'bg-slate-50 border-slate-200 text-slate-500'
                 }`}
                 title="Tự động đọc câu hỏi khi chuyển câu mới"
               >
-                {autoRead ? '🔊 Tự đọc: BẬT' : '🔇 Tự đọc: TẮT'}
+                {autoRead ? '🔊 Tự đọc' : '🔇 Tắt đọc'}
               </button>
             </div>
 
@@ -956,6 +956,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               rectVisual={currentQ.rectVisual}
               fractionVisual={currentQ.fractionVisual}
               spelling={currentQ.spelling}
+              balanceScale={currentQ.balanceScale}
+              numberLine={currentQ.numberLine}
+              clockVisual={currentQ.clockVisual}
+              threeGroupVisual={currentQ.threeGroupVisual}
               showCarryHints={showHint || isChecked}
               showAnswer={isChecked}
               onSpeak={speak}

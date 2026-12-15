@@ -2,10 +2,14 @@ import React from 'react';
 import { CountingObjects } from './CountingObjects';
 import { Volume2 } from 'lucide-react';
 import {
+  BalanceScaleAid,
+  ClockVisualAid,
   FractionItemAid,
+  NumberLineAid,
   RectVisualAid,
   SpellingAid,
   TenFrameAid,
+  ThreeGroupAid,
   VerticalMathAid,
 } from '../types';
 
@@ -15,6 +19,10 @@ interface MathVisualAidProps {
   rectVisual?: RectVisualAid;
   fractionVisual?: FractionItemAid[];
   spelling?: SpellingAid;
+  balanceScale?: BalanceScaleAid;
+  numberLine?: NumberLineAid;
+  clockVisual?: ClockVisualAid;
+  threeGroupVisual?: ThreeGroupAid;
   showCarryHints?: boolean;
   showAnswer?: boolean;
   onSpeak?: (text: string, lang: 'vi-VN' | 'en-US', rate?: number) => void;
@@ -30,11 +38,25 @@ export const MathVisualAid: React.FC<MathVisualAidProps> = ({
   rectVisual,
   fractionVisual,
   spelling,
+  balanceScale,
+  numberLine,
+  clockVisual,
+  threeGroupVisual,
   showCarryHints = false,
   showAnswer = false,
   onSpeak,
 }) => {
-  if (!verticalMath && !tenFrame && !rectVisual && !fractionVisual && !spelling) {
+  if (
+    !verticalMath &&
+    !tenFrame &&
+    !rectVisual &&
+    !fractionVisual &&
+    !spelling &&
+    !balanceScale &&
+    !numberLine &&
+    !clockVisual &&
+    !threeGroupVisual
+  ) {
     return null;
   }
 
@@ -308,6 +330,143 @@ export const MathVisualAid: React.FC<MathVisualAidProps> = ({
               Nghe đánh vần
             </button>
           )}
+        </div>
+      )}
+
+      {/* 6. BALANCE SCALE SVG (Cân thăng bằng so sánh) */}
+      {balanceScale && (() => {
+        const tilt = showAnswer
+          ? balanceScale.leftVal > balanceScale.rightVal
+            ? -8
+            : balanceScale.leftVal < balanceScale.rightVal
+            ? 8
+            : 0
+          : 0;
+        return (
+          <div className="py-3 px-4 rounded-2xl bg-[#FFFDF7] border-2 border-amber-200/80 flex flex-col items-center">
+            <p className="text-[11px] font-black uppercase tracking-wider text-amber-700 mb-1">
+              ⚖️ Cân thăng bằng so sánh
+            </p>
+            <svg viewBox="0 0 280 120" className="w-full max-w-[280px] h-auto" aria-label="Cân thăng bằng">
+              {/* Base */}
+              <polygon points="122,110 158,110 146,85 134,85" fill="#8c5829" stroke="#3c210b" strokeWidth="2.5" />
+              <rect x="136" y="34" width="8" height="54" rx="3" fill="#b87e48" stroke="#3c210b" strokeWidth="2" />
+              {/* Beam */}
+              <g transform={`rotate(${tilt} 140 38)`}>
+                <rect x="38" y="33" width="204" height="10" rx="5" fill="#facc15" stroke="#854d0e" strokeWidth="2.5" />
+                <circle cx="140" cy="38" r="7" fill="#ef4444" stroke="#7f1d1d" strokeWidth="2" />
+                {/* Left Pan */}
+                <line x1="62" y1="43" x2="48" y2="74" stroke="#78350f" strokeWidth="2" />
+                <line x1="62" y1="43" x2="76" y2="74" stroke="#78350f" strokeWidth="2" />
+                <rect x="26" y="72" width="72" height="26" rx="8" fill="#dbeafe" stroke="#2563eb" strokeWidth="2.5" />
+                <text x="62" y="89" textAnchor="middle" fontSize="13" fontWeight="900" fill="#1e3a8a">
+                  {balanceScale.leftExpr}
+                </text>
+                {/* Right Pan */}
+                <line x1="218" y1="43" x2="204" y2="74" stroke="#78350f" strokeWidth="2" />
+                <line x1="218" y1="43" x2="232" y2="74" stroke="#78350f" strokeWidth="2" />
+                <rect x="182" y="72" width="72" height="26" rx="8" fill="#dcfce7" stroke="#16a34a" strokeWidth="2.5" />
+                <text x="218" y="89" textAnchor="middle" fontSize="13" fontWeight="900" fill="#14532d">
+                  {balanceScale.rightExpr}
+                </text>
+              </g>
+            </svg>
+          </div>
+        );
+      })()}
+
+      {/* 7. NUMBER LINE SVG (Trục số tìm số còn thiếu) */}
+      {numberLine && (() => {
+        const span = Math.max(1, numberLine.max - numberLine.min);
+        const toX = (v: number) => 24 + ((v - numberLine.min) / span) * 232;
+        const x1 = toX(numberLine.start);
+        const x2 = toX(numberLine.target);
+        const midX = (x1 + x2) / 2;
+        return (
+          <div className="py-3 px-4 rounded-2xl bg-[#F0F9FF] border-2 border-sky-200/80 flex flex-col items-center">
+            <p className="text-[11px] font-black uppercase tracking-wider text-sky-700 mb-1">
+              📏 Trục số trực quan
+            </p>
+            <svg viewBox="0 0 280 78" className="w-full max-w-[280px] h-auto" aria-label="Trục số">
+              <line x1="18" y1="54" x2="262" y2="54" stroke="#0369a1" strokeWidth="3" strokeLinecap="round" />
+              {/* Jump arc */}
+              <path
+                d={`M ${x1} 50 Q ${midX} 10 ${x2} 50`}
+                fill="none"
+                stroke="#f59e0b"
+                strokeWidth="3"
+                strokeDasharray="5 3"
+              />
+              {numberLine.stepLabel && (
+                <text x={midX} y="18" textAnchor="middle" fontSize="12" fontWeight="900" fill="#b45309">
+                  {numberLine.stepLabel}
+                </text>
+              )}
+              <circle cx={x1} cy="54" r="6" fill="#0ea5e9" stroke="#fff" strokeWidth="2" />
+              <text x={x1} y="73" textAnchor="middle" fontSize="12" fontWeight="900" fill="#0c4a6e">
+                {numberLine.hideStart && !showAnswer ? '?' : numberLine.start}
+              </text>
+              <circle cx={x2} cy="54" r="6" fill="#10b981" stroke="#fff" strokeWidth="2" />
+              <text x={x2} y="73" textAnchor="middle" fontSize="12" fontWeight="900" fill="#065f46">
+                {numberLine.hideTarget && !showAnswer ? '?' : numberLine.target}
+              </text>
+            </svg>
+          </div>
+        );
+      })()}
+
+      {/* 8. CLOCK SVG (Đồng hồ quay kim) */}
+      {clockVisual && (() => {
+        const hourAngle = ((clockVisual.hour % 12) + clockVisual.minute / 60) * 30 - 90;
+        const minAngle = clockVisual.minute * 6 - 90;
+        const hx = 60 + 24 * Math.cos((hourAngle * Math.PI) / 180);
+        const hy = 60 + 24 * Math.sin((hourAngle * Math.PI) / 180);
+        const mx = 60 + 36 * Math.cos((minAngle * Math.PI) / 180);
+        const my = 60 + 36 * Math.sin((minAngle * Math.PI) / 180);
+        return (
+          <div className="py-3 px-4 rounded-2xl bg-[#FFFDF7] border-2 border-indigo-200/80 flex flex-col items-center">
+            <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700 mb-1">
+              🕒 Xem đồng hồ
+            </p>
+            <svg viewBox="0 0 120 120" className="w-28 h-28" aria-label="Đồng hồ">
+              <circle cx="60" cy="60" r="54" fill="#fff" stroke="#4f46e5" strokeWidth="5" />
+              {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n, idx) => {
+                const ang = (idx * 30 - 90) * (Math.PI / 180);
+                const nx = 60 + 42 * Math.cos(ang);
+                const ny = 64 + 42 * Math.sin(ang);
+                return (
+                  <text key={n} x={nx} y={ny} textAnchor="middle" fontSize="10" fontWeight="900" fill="#334155">
+                    {n}
+                  </text>
+                );
+              })}
+              <line x1="60" y1="60" x2={hx} y2={hy} stroke="#dc2626" strokeWidth="4.5" strokeLinecap="round" />
+              <line x1="60" y1="60" x2={mx} y2={my} stroke="#2563eb" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="60" cy="60" r="4" fill="#1e293b" />
+            </svg>
+          </div>
+        );
+      })()}
+
+      {/* 9. THREE GROUP VISUAL (3 nhóm đồ vật cộng/trừ 3 số) */}
+      {threeGroupVisual && (
+        <div className="py-3 px-4 rounded-2xl bg-[#F0FDF4] border-2 border-emerald-200/80 flex flex-wrap items-center justify-center gap-2">
+          {threeGroupVisual.groups.map((g, idx) => (
+            <React.Fragment key={idx}>
+              {g.op && (
+                <span className="text-xl font-black text-emerald-700 px-1">
+                  {g.op === '+' ? '+' : '−'}
+                </span>
+              )}
+              <div className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 shadow-xs flex flex-wrap gap-0.5 max-w-[110px] justify-center">
+                {Array.from({ length: g.count }).map((_, i) => (
+                  <span key={i} className="text-base leading-none">
+                    {g.emoji}
+                  </span>
+                ))}
+              </div>
+            </React.Fragment>
+          ))}
         </div>
       )}
     </div>

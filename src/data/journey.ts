@@ -4,10 +4,11 @@ import { VERTICAL_SLICE_LESSONS } from './verticalSlices';
 import { createCarryMathLesson, generateDynamicMathQuestions } from './mathGenerator';
 import { createInteractivePracticeLesson } from './examGenerator';
 import {
-  generateEndlessQuestions,
-  getEndlessRegionName,
-  getTierForStage,
-} from './endlessGenerator';
+  generateV2StageQuestions,
+  getV2RegionName,
+  getV2TierForStage,
+  V2_TIER_META,
+} from './v2/generator';
 
 export const regions = ['Làng Khối Cỏ', 'Hang Đá & Xưởng Gỗ', 'Pháo Đài Kim Cương'];
 export type Stage = {
@@ -56,7 +57,7 @@ function mixed(questions: Question[], grade: Grade, subject: SubjectId, stage: n
   return result;
 }
 
-export function journey(grade: Grade, subject: SubjectId, totalStages = 15): Stage[] {
+export function journey(grade: Grade, subject: SubjectId, totalStages = 100): Stage[] {
   const lessons = allLessons.filter(l => l.grade === grade && l.subject === subject);
   const [first, second] = lessons.filter(l => l.level === 'standard').sort((a,b) => a.order-b.order);
   const advanced = lessons.find(l => l.level === 'advanced')!;
@@ -66,7 +67,7 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 15): Sta
   const titles = [first.title, 'Bong bóng kiến thức', second.title, 'Rương làng cỏ', 'Kiểm tra Làng Khối Cỏ',
     slice?.title ?? 'Khám phá xưởng gỗ', subject === 'math' ? 'Đặt tính có nhớ' : 'Luyện từ trong câu',
     'Ghép cặp và sắp xếp', subject === 'math' ? 'Thử thách đặt tính' : 'Vận dụng từ và câu',
-    'Kiểm tra Hang Đá', advanced.title, 'Thử thách suy luận', 'Vận dụng tổng hợp', 'Rương kim cương', 'Lâu đài cuối lớp'];
+    'Kiểm tra Hang Đá', advanced.title, 'Thử thách suy luận', 'Vận dụng tổng hợp', 'Rương kim cương', 'Thử thách Chặng 3'];
   const interactive = createInteractivePracticeLesson(grade).questions.filter(q => subject === 'math'
     ? q.id.endsWith('math-match') : (q.prompt.includes('Tiếng Anh') || q.prompt.includes('tiếng Anh')) === (subject === 'english') && !q.id.endsWith('math-match'));
   function questions(n: number): Question[] {
@@ -87,30 +88,33 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 15): Sta
         questions: number === 15 ? questions(number) : mixed(questions(number).slice(0,5),grade,subject,number), keyPoints: ['Đọc đề và thử từng bước cùng Bim.'] } };
   });
 
-  const targetCount = Math.max(15, Math.ceil(totalStages / 5) * 5);
+  const targetCount = Math.max(100, Math.ceil(totalStages / 5) * 5);
   for (let number = 16; number <= targetCount; number++) {
     const pos = (number - 1) % 5;
     const biomeIdx = Math.floor((number - 1) / 5);
-    const tier = getTierForStage(number);
-    const isMilestoneCastle = number % 15 === 0;
+    const tier = getV2TierForStage(number);
+    const tierMeta = V2_TIER_META[tier];
+    const isBossCastle = number % 25 === 0;
     const activity: Stage['activity'] = pos === 1 ? 'bubble' : pos === 3 ? 'chest' : 'lesson';
     const id = activity === 'chest'
       ? `treasure-${grade}-${subject}-${number}`
       : `journey-${grade}-${subject}-${number}`;
-    const regionName = getEndlessRegionName(biomeIdx);
+    const regionName = getV2RegionName(biomeIdx);
     const title =
-      pos === 0
-        ? `Chinh phục Mốc ${tier}`
+      number === 100
+        ? `Lâu đài Trạng Nguyên · Ải 100`
+        : isBossCastle
+        ? `Boss ${tierMeta.shortName}: ${tierMeta.name}`
+        : pos === 0
+        ? `Khám phá ${regionName}`
         : pos === 1
-        ? `Bong bóng Mốc ${tier}`
+        ? `Bong bóng ${tierMeta.name}`
         : pos === 2
-        ? `Thử thách nâng cao Mốc ${tier}`
+        ? `Luyện tập ${tierMeta.name}`
         : pos === 3
-        ? `Rương kho báu Mốc ${tier}`
-        : isMilestoneCastle
-        ? `Lâu đài Mốc ${tier}`
+        ? `Rương kho báu Chặng ${biomeIdx + 1}`
         : `Kiểm tra Chặng ${biomeIdx + 1}`;
-    const qCount = isMilestoneCastle ? 10 : 5;
+    const qCount = isBossCastle ? 10 : 5;
     baseStages.push({
       id,
       number,
@@ -121,13 +125,13 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 15): Sta
         ...first,
         id,
         title,
-        subtitle: `${regionName} · Mốc ${tier}`,
+        subtitle: `${regionName} · ${tierMeta.shortName} (${tierMeta.name})`,
         order: number,
-        level: 'advanced',
+        level: tier >= 3 ? 'advanced' : 'standard',
         isDynamic: true,
-        isExam: isMilestoneCastle,
-        questions: generateEndlessQuestions(subject, grade, number, qCount),
-        keyPoints: [`Độ khó Mốc ${tier}: Đọc kỹ đề và thử từng bước cùng Bim.`],
+        isExam: isBossCastle,
+        questions: generateV2StageQuestions(subject, grade, number, qCount),
+        keyPoints: [`${tierMeta.shortName} (${tierMeta.name}): Đọc kỹ đề và thử từng bước cùng Bim.`],
       }),
     });
   }

@@ -43,6 +43,36 @@ export interface SpellingAid {
   speakSteps: string;
 }
 
+export interface BalanceScaleAid {
+  leftExpr: string;
+  rightExpr: string;
+  leftVal: number;
+  rightVal: number;
+}
+
+export interface NumberLineAid {
+  min: number;
+  max: number;
+  start: number;
+  target: number;
+  hideTarget?: boolean;
+  hideStart?: boolean;
+  stepLabel?: string;
+}
+
+export interface ClockVisualAid {
+  hour: number;
+  minute: number;
+}
+
+export interface ThreeGroupAid {
+  groups: {
+    count: number;
+    emoji: string;
+    op?: '+' | '-';
+  }[];
+}
+
 export interface InteractiveTenFrameConfig {
   mode: 'count_existing' | 'tap_to_add' | 'count_on' | 'missing_addend';
   initialCount: number;
@@ -110,6 +140,10 @@ export interface Question {
   rectVisual?: RectVisualAid;
   fractionVisual?: FractionItemAid[];
   spelling?: SpellingAid;
+  balanceScale?: BalanceScaleAid;
+  numberLine?: NumberLineAid;
+  clockVisual?: ClockVisualAid;
+  threeGroupVisual?: ThreeGroupAid;
   options?: string[];
   pairs?: MatchPair[];
   orderTokens?: string[];
