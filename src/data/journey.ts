@@ -3,9 +3,21 @@ import { allLessons } from './curriculum';
 import { VERTICAL_SLICE_LESSONS } from './verticalSlices';
 import { createCarryMathLesson, generateDynamicMathQuestions } from './mathGenerator';
 import { createInteractivePracticeLesson } from './examGenerator';
+import {
+  generateEndlessQuestions,
+  getEndlessRegionName,
+  getTierForStage,
+} from './endlessGenerator';
 
 export const regions = ['Làng Khối Cỏ', 'Hang Đá & Xưởng Gỗ', 'Pháo Đài Kim Cương'];
-export type Stage = { id: string; title: string; number: number; activity: 'lesson' | 'bubble' | 'chest'; build: () => Lesson };
+export type Stage = {
+  id: string;
+  title: string;
+  number: number;
+  tier: number;
+  activity: 'lesson' | 'bubble' | 'chest';
+  build: () => Lesson;
+};
 
 function shuffled<T>(items: T[]) {
   const copy = [...items];
@@ -44,7 +56,7 @@ function mixed(questions: Question[], grade: Grade, subject: SubjectId, stage: n
   return result;
 }
 
-export function journey(grade: Grade, subject: SubjectId): Stage[] {
+export function journey(grade: Grade, subject: SubjectId, totalStages = 15): Stage[] {
   const lessons = allLessons.filter(l => l.grade === grade && l.subject === subject);
   const [first, second] = lessons.filter(l => l.level === 'standard').sort((a,b) => a.order-b.order);
   const advanced = lessons.find(l => l.level === 'advanced')!;
@@ -65,13 +77,59 @@ export function journey(grade: Grade, subject: SubjectId): Stage[] {
     const special = n === 8 ? interactive : [];
     return [...special, ...shuffled(candidates)].slice(0,n === 15 ? 10 : 5);
   }
-  return titles.map((title,i) => {
+  const baseStages: Stage[] = titles.map((title,i) => {
     const number = i + 1;
     const source = number === 1 ? first : number === 3 ? second : number === 6 ? slice : number === 11 ? advanced : undefined;
     const id = source?.id ?? (number === 4 ? 'treasure-' + grade + '-' + subject : 'journey-' + grade + '-' + subject + '-' + number);
-    return { id, number, title, activity: number === 2 ? 'bubble' : [4,14].includes(number) ? 'chest' : 'lesson',
+    return { id, number, tier: 1, title, activity: number === 2 ? 'bubble' : [4,14].includes(number) ? 'chest' : 'lesson',
       build: () => source ? (source === slice ? source : {...source, questions: mixed(source.questions, grade, subject, number)}) : { ...first, id, title, subtitle: regions[Math.floor(i/5)], order: number,
         level: number >= 11 ? 'advanced' : 'standard', isDynamic: true, isExam: number === 15,
         questions: number === 15 ? questions(number) : mixed(questions(number).slice(0,5),grade,subject,number), keyPoints: ['Đọc đề và thử từng bước cùng Bim.'] } };
   });
+
+  const targetCount = Math.max(15, Math.ceil(totalStages / 5) * 5);
+  for (let number = 16; number <= targetCount; number++) {
+    const pos = (number - 1) % 5;
+    const biomeIdx = Math.floor((number - 1) / 5);
+    const tier = getTierForStage(number);
+    const isMilestoneCastle = number % 15 === 0;
+    const activity: Stage['activity'] = pos === 1 ? 'bubble' : pos === 3 ? 'chest' : 'lesson';
+    const id = activity === 'chest'
+      ? `treasure-${grade}-${subject}-${number}`
+      : `journey-${grade}-${subject}-${number}`;
+    const regionName = getEndlessRegionName(biomeIdx);
+    const title =
+      pos === 0
+        ? `Chinh phục Mốc ${tier}`
+        : pos === 1
+        ? `Bong bóng Mốc ${tier}`
+        : pos === 2
+        ? `Thử thách nâng cao Mốc ${tier}`
+        : pos === 3
+        ? `Rương kho báu Mốc ${tier}`
+        : isMilestoneCastle
+        ? `Lâu đài Mốc ${tier}`
+        : `Kiểm tra Chặng ${biomeIdx + 1}`;
+    const qCount = isMilestoneCastle ? 10 : 5;
+    baseStages.push({
+      id,
+      number,
+      tier,
+      title,
+      activity,
+      build: () => ({
+        ...first,
+        id,
+        title,
+        subtitle: `${regionName} · Mốc ${tier}`,
+        order: number,
+        level: 'advanced',
+        isDynamic: true,
+        isExam: isMilestoneCastle,
+        questions: generateEndlessQuestions(subject, grade, number, qCount),
+        keyPoints: [`Độ khó Mốc ${tier}: Đọc kỹ đề và thử từng bước cùng Bim.`],
+      }),
+    });
+  }
+  return baseStages;
 }

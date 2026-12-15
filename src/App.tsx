@@ -60,7 +60,6 @@ export function App() {
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [lessonRun,setLessonRun] = useState(0);
   const [stage, setStage] = useState<Stage | null>(null);
-  const stages = useMemo(() => journey(selectedGrade, selectedSubject), [selectedGrade, selectedSubject]);
 
   const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -138,6 +137,31 @@ export function App() {
     }
     return map;
   }, [progress]);
+
+  const stages = useMemo(() => {
+    const base = journey(selectedGrade, selectedSubject, 15);
+    let highestDone = 0;
+    for (const s of base) {
+      const isDone = s.activity === 'chest' ? claimedTreasures.includes(s.id) : Boolean(progressMap[s.id]);
+      if (isDone) highestDone = Math.max(highestDone, s.number);
+    }
+    const prefixLesson = `journey-${selectedGrade}-${selectedSubject}-`;
+    const prefixTreasure = `treasure-${selectedGrade}-${selectedSubject}-`;
+    for (const key of Object.keys(progressMap)) {
+      if (key.startsWith(prefixLesson)) {
+        const n = Number(key.slice(prefixLesson.length));
+        if (Number.isFinite(n)) highestDone = Math.max(highestDone, n);
+      }
+    }
+    for (const key of claimedTreasures) {
+      if (key.startsWith(prefixTreasure)) {
+        const n = Number(key.slice(prefixTreasure.length));
+        if (Number.isFinite(n)) highestDone = Math.max(highestDone, n);
+      }
+    }
+    const totalStages = highestDone >= 15 ? Math.ceil((highestDone + 5) / 5) * 5 : 15;
+    return totalStages > 15 ? journey(selectedGrade, selectedSubject, totalStages) : base;
+  }, [selectedGrade, selectedSubject, progressMap, claimedTreasures]);
 
   async function handleAuthSuccess(loggedUser: UserProfile) {
     saveProfileId(loggedUser.activeProfileId);

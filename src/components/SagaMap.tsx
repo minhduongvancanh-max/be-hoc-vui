@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Grade, LessonProgress, SubjectId } from '../types';
 import { SUBJECTS } from '../data/curriculum';
-import { regions, Stage } from '../data/journey';
+import { Stage } from '../data/journey';
+import { getEndlessRegionName, getTierForStage } from '../data/endlessGenerator';
 import './VoxelMap.css';
 
 interface Props {
@@ -49,8 +50,22 @@ export function SagaMap({
   mistakes,
 }: Props) {
   const done = (s: Stage) => (s.activity === 'chest' ? claimed.includes(s.id) : Boolean(progress[s.id]));
-  const current = stages.find((s) => !done(s))?.number ?? 16;
+  const current = stages.find((s) => !done(s))?.number ?? stages.length + 1;
   const focus = useRef<HTMLButtonElement>(null);
+  const biomeCount = Math.ceil(stages.length / 5);
+  const currentBiomeIdx = Math.min(biomeCount - 1, Math.floor((current - 1) / 5));
+  const [showAllBiomes, setShowAllBiomes] = useState(false);
+
+  // Windowed rendering for mobile smoothness when player reaches deep endless biomes
+  const startBiomeIdx = showAllBiomes || biomeCount <= 5 ? 0 : Math.max(0, currentBiomeIdx - 2);
+  const visibleBiomeIndices = Array.from(
+    { length: biomeCount - startBiomeIdx },
+    (_, i) => startBiomeIdx + i
+  );
+
+  useEffect(() => {
+    setShowAllBiomes(false);
+  }, [grade, subject]);
 
   useEffect(() => {
     focus.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -89,13 +104,29 @@ export function SagaMap({
         </label>
       </header>
 
-      {/* 3 Full-bleed Minecraft Voxel Biomes (15 Stages) */}
-      {regions.map((name, biomeIdx) => {
+      {/* Button to reveal earlier biomes when windowed in deep endless play */}
+      {startBiomeIdx > 0 && (
+        <div className="px-3 pt-2 flex justify-center">
+          <button
+            type="button"
+            className="mc-btn mc-btn-wood px-4 py-2 text-xs cursor-pointer"
+            onClick={() => setShowAllBiomes(true)}
+          >
+            ⬆️ Xem {startBiomeIdx} chặng trước (Ải 1–{startBiomeIdx * 5})
+          </button>
+        </div>
+      )}
+
+      {/* Full-bleed Minecraft Voxel Biomes (Endless 5-stage chapters) */}
+      {visibleBiomeIndices.map((biomeIdx) => {
         const biomeStages = stages.slice(biomeIdx * 5, biomeIdx * 5 + 5);
+        const name = getEndlessRegionName(biomeIdx);
+        const themeIdx = biomeIdx % 3;
+        const tier = getTierForStage(biomeIdx * 5 + 1);
         return (
-          <section className={`mc-biome region-${biomeIdx}`} key={name}>
+          <section className={`mc-biome region-${themeIdx}`} key={`biome-${biomeIdx}`}>
             <img
-              src={BIOME_BACKGROUNDS[biomeIdx]}
+              src={BIOME_BACKGROUNDS[themeIdx]}
               alt=""
               aria-hidden="true"
               className="mc-biome-bg"
@@ -103,7 +134,8 @@ export function SagaMap({
             <div className="mc-biome-scrim" />
 
             <h2 className="mc-biome-sign">
-              {BIOME_ICONS[biomeIdx]} Chặng {biomeIdx + 1}: {name}
+              {BIOME_ICONS[themeIdx]} Chặng {biomeIdx + 1}: {name}
+              {tier > 1 ? ` · Mốc ${tier}` : ''}
             </h2>
 
             <div className="mc-biome-stage-canvas">
@@ -142,13 +174,13 @@ export function SagaMap({
                 const isCurrent = s.number === current;
                 const isLocked = (!isDone && !isCurrent) || (isDone && s.activity === 'chest');
                 const [x, y] = NODE_POSITIONS[idx];
-                const isSpecial = s.activity === 'chest' || s.activity === 'bubble' || s.number === 15;
+                const isSpecial = s.activity === 'chest' || s.activity === 'bubble' || s.number % 15 === 0;
                 const icon =
                   s.activity === 'chest'
                     ? '🎁'
                     : s.activity === 'bubble'
                     ? '🎈'
-                    : s.number === 15
+                    : s.number % 15 === 0
                     ? '🏰'
                     : null;
 
@@ -205,7 +237,7 @@ export function SagaMap({
                       </button>
                     </div>
 
-                    {(isCurrent || s.number === current + 1 || s.number === 15) && (
+                    {(isCurrent || s.number === current + 1 || s.number % 15 === 0) && (
                       <span className="mc-node-label">
                         Ải {s.number}: {s.title}
                       </span>
@@ -225,8 +257,8 @@ export function SagaMap({
         </button>
       )}
 
-      {/* End-of-Grade Portal after Stage 15 */}
-      {current === 16 && (
+      {/* End-of-Grade Portal available anytime after Stage 15 while endless road continues */}
+      {current >= 16 && (
         <footer className="mc-portal-footer">
           {grade < 5 && (
             <button
@@ -242,7 +274,7 @@ export function SagaMap({
             className="mc-btn mc-btn-diamond px-5 py-3 text-sm cursor-pointer"
             onClick={practice}
           >
-            ♾️ Luyện tiếp lớp {grade}
+            ♾️ Luyện nhanh lớp {grade}
           </button>
         </footer>
       )}
