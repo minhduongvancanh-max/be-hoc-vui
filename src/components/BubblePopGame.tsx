@@ -60,6 +60,10 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   const startedAtRef = useRef<number>(Date.now());
 
   const finishedRef = useRef(false);
+  const missedRound = useRef(false);
+  const lockedRound = useRef(false);
+  const advanceTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
   const scoreRef = useRef(0);
 
   useEffect(() => {
@@ -94,8 +98,8 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   async function finishGame(finalScore: number, elapsed: number) {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    setPhase('done');
-    const totalTarget = Math.min(8, rounds.length || 8);
+    window.clearTimeout(advanceTimer.current);
+    const totalTarget = rounds.length || 1;
     try {
       const res = await onFinish({
         score: Math.min(finalScore, totalTarget),
@@ -105,7 +109,9 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       setEarnedStars(res.starsEarned);
       playSuccessFanfare();
     } catch {
-      setEarnedStars(finalScore >= 5 ? 3 : finalScore >= 3 ? 2 : 1);
+      setEarnedStars(-1);
+    } finally {
+      setPhase('done');
     }
   }
 
@@ -125,16 +131,18 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   }, [phase, isRelaxedMode]);
 
   function handleBubbleTap(opt: string) {
-    if (phase !== 'playing' || !currentRound || poppedText) return;
+    if (phase !== 'playing' || !currentRound || finishedRef.current || lockedRound.current) return;
 
     if (opt === currentRound.correctAnswer) {
       playCorrectSound();
-      const nextScore = score + 1;
+      lockedRound.current = true;
+      const nextScore = score + (missedRound.current ? 0 : 1);
+      scoreRef.current = nextScore;
       setScore(nextScore);
-      setCombo((c) => c + 1);
+      if (!missedRound.current) setCombo((c) => c + 1);
       setPoppedText(opt);
 
-      window.setTimeout(() => {
+      advanceTimer.current = window.setTimeout(() => {
         setPoppedText(null);
         if (roundIdx + 1 >= rounds.length) {
           const elapsed = isRelaxedMode
@@ -142,10 +150,13 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
             : 45 - timeLeft;
           finishGame(nextScore, elapsed);
         } else {
+          missedRound.current = false;
+          lockedRound.current = false;
           setRoundIdx((i) => i + 1);
         }
       }, 420);
     } else {
+      missedRound.current = true;
       playWrongSound();
       setCombo(0);
       setWrongOpt(opt);
@@ -161,6 +172,9 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   }
 
   function handleReplay() {
+    missedRound.current = false;
+    lockedRound.current = false;
+    setEarnedStars(0);
     finishedRef.current = false;
     startedAtRef.current = Date.now();
     setPhase('playing');
@@ -290,10 +304,10 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
           <div className="text-5xl animate-bounce">🎈🏆</div>
           <div className="space-y-1">
             <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
-              {score >= 6 ? 'Siêu xạ thủ Kiến Thức!' : 'Chơi vui quá bé ơi!'}
+              {earnedStars < 0 ? 'Chưa lưu được kết quả.' : earnedStars === 0 ? 'Bé thử lại nhé! Cần đúng ngay lần đầu ít nhất 60% để qua ải.' : score >= 6 ? 'Siêu xạ thủ Kiến Thức!' : 'Chơi vui quá bé ơi!'}
             </h2>
             <p className="text-slate-600 font-bold text-base">
-              Bé đã bắn nổ <span className="text-pink-600 font-black">{score} quả bóng đúng</span>!
+              Bé chọn đúng ngay lần đầu <span className="text-pink-600 font-black">{score}/{rounds.length} câu</span>!
             </p>
           </div>
 

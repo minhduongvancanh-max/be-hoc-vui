@@ -259,7 +259,7 @@ app.get('/api/auth/me', authMiddleware, async (req, res) => {
   const progressRows = await db.queryAll('SELECT * FROM lesson_progress_v2 WHERE profile_id = ?', active.id);
 
   const today = getTodayStr();
-  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND substr(studied_at, 1, 10) = ?`, active.id, today);
+  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND stars_earned >= 1 AND substr(studied_at, 1, 10) = ?`, active.id, today);
 
   const treasureRows = await db.queryAll('SELECT treasure_key FROM treasure_claims WHERE profile_id = ?', active.id);
 
@@ -522,7 +522,7 @@ app.post('/api/progress/complete', authMiddleware, writeRoute(async (db, req) =>
   let starsEarned = 0;
   if (ratio >= 0.9) starsEarned = 3;
   else if (ratio >= 0.7) starsEarned = 2;
-  else if (ratio >= 0.4) starsEarned = 1;
+  else if (ratio >= 0.6) starsEarned = 1;
 
   const nowIso = new Date().toISOString();
   const isDynamic =
@@ -590,7 +590,7 @@ app.post('/api/progress/complete', authMiddleware, writeRoute(async (db, req) =>
   const profiles = await getUserProfiles(db, req.user.id);
   const updatedActive = profiles.find((p) => p.id === active.id) || profiles[0];
   const progressRows = await db.queryAll('SELECT * FROM lesson_progress_v2 WHERE profile_id = ?', active.id);
-  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND substr(studied_at, 1, 10) = ?`, active.id, today);
+  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND stars_earned >= 1 AND substr(studied_at, 1, 10) = ?`, active.id, today);
 
   return respond(200, {
     starsEarned,
@@ -666,11 +666,11 @@ app.get('/api/parent/summary', authMiddleware, async (req, res) => {
   for (const p of progressRows) {
     const stat = subjectStats[p.subject];
     if (!stat) continue;
-    stat.completed += 1;
+    if (p.stars >= 1) stat.completed += 1;
     stat.totalScore += p.best_score;
     stat.totalQuestions += p.total_questions;
     stat.stars += p.stars;
-    if (p.level === 'advanced') stat.advancedCompleted += 1;
+    if (p.stars >= 1 && p.level === 'advanced') stat.advancedCompleted += 1;
   }
 
   const totalTimeRow = await db.queryOne('SELECT CAST(COALESCE(SUM(duration_seconds), 0) AS INTEGER) AS "totalSec" FROM activity_logs_v2 WHERE profile_id = ?', active.id);
@@ -679,7 +679,7 @@ app.get('/api/parent/summary', authMiddleware, async (req, res) => {
 
   res.json({
     user: sanitizeAccount(req.user, profiles, active),
-    totalLessonsCompleted: progressRows.length,
+    totalLessonsCompleted: progressRows.filter((row) => row.stars >= 1).length,
     totalStudyMinutes: Math.round(Number(totalTimeRow?.totalSec || 0) / 60),
     subjectStats,
     skillMastery: skillReport.skillMastery,

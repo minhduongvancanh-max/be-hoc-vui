@@ -142,13 +142,13 @@ export function App() {
     const base = journey(selectedGrade, selectedSubject, 100);
     let highestDone = 0;
     for (const s of base) {
-      const isDone = s.activity === 'chest' ? claimedTreasures.includes(s.id) : Boolean(progressMap[s.id]);
+      const isDone = s.activity === 'chest' ? claimedTreasures.includes(s.id) : (progressMap[s.id]?.stars ?? 0) >= 1;
       if (isDone) highestDone = Math.max(highestDone, s.number);
     }
     const prefixLesson = `journey-${selectedGrade}-${selectedSubject}-`;
     const prefixTreasure = `treasure-${selectedGrade}-${selectedSubject}-`;
     for (const key of Object.keys(progressMap)) {
-      if (key.startsWith(prefixLesson)) {
+      if (progressMap[key].stars >= 1 && key.startsWith(prefixLesson)) {
         const n = Number(key.slice(prefixLesson.length));
         if (Number.isFinite(n)) highestDone = Math.max(highestDone, n);
       }

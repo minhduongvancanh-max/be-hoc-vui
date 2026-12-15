@@ -147,7 +147,7 @@ export function SagaMap({
   review,
   mistakes,
 }: Props) {
-  const done = (s: Stage) => (s.activity === 'chest' ? claimed.includes(s.id) : Boolean(progress[s.id]));
+  const done = (s: Stage) => (s.activity === 'chest' ? claimed.includes(s.id) : (progress[s.id]?.stars ?? 0) >= 1);
   const current = stages.find((s) => !done(s))?.number ?? stages.length + 1;
   const focus = useRef<HTMLButtonElement>(null);
   const biomeAnchorRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -384,7 +384,7 @@ export function SagaMap({
         {stages.map((s, idx) => {
           const isDone = done(s);
           const isCurrent = s.number === current;
-          const isLocked = (!isDone && !isCurrent) || (isDone && s.activity === 'chest');
+          const isLocked = (!isDone && !isCurrent && !(idx > 0 && done(stages[idx - 1]))) || (isDone && s.activity === 'chest');
           const { x, y } = allPoints[idx];
           const isBoss = s.number % 25 === 0;
           const isSpecial = s.activity === 'chest' || s.activity === 'bubble' || isBoss;

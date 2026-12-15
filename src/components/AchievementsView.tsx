@@ -44,16 +44,17 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
   const [burst, setBurst] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const mathDone = progress.filter((p) => p.subject === 'math').length;
-  const vnDone = progress.filter((p) => p.subject === 'vietnamese').length;
-  const enDone = progress.filter((p) => p.subject === 'english').length;
-  const advDone = progress.filter((p) => p.level === 'advanced').length;
+  const passed = progress.filter((p) => p.stars >= 1);
+  const mathDone = passed.filter((p) => p.subject === 'math').length;
+  const vnDone = passed.filter((p) => p.subject === 'vietnamese').length;
+  const enDone = passed.filter((p) => p.subject === 'english').length;
+  const advDone = passed.filter((p) => p.level === 'advanced').length;
   const perfectDone = progress.filter((p) => p.stars === 3).length;
 
   const rank = getRank(user.totalStars);
 
   const badges = [
-    { id: 'first', emoji: '🌱', title: 'Khởi đầu rực rỡ', desc: 'Hoàn thành bài học đầu tiên', unlocked: progress.length >= 1 },
+    { id: 'first', emoji: '🌱', title: 'Khởi đầu rực rỡ', desc: 'Hoàn thành bài học đầu tiên', unlocked: passed.length >= 1 },
     { id: 'streak3', emoji: '🔥', title: 'Chăm chỉ mỗi ngày', desc: 'Đạt chuỗi 3 ngày học liên tiếp', unlocked: user.streakDays >= 3 },
     { id: 'math', emoji: '🧮', title: 'Ngôi sao Toán học', desc: 'Hoàn thành ít nhất 2 bài Toán', unlocked: mathDone >= 2 },
     { id: 'vn', emoji: '📖', title: 'Cây bút Tiếng Việt', desc: 'Hoàn thành ít nhất 2 bài Tiếng Việt', unlocked: vnDone >= 2 },
@@ -128,7 +129,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
           <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mb-3">
             <Trophy className="w-6 h-6" />
           </div>
-          <p className="text-3xl font-black text-slate-800">{progress.length}</p>
+          <p className="text-3xl font-black text-slate-800">{passed.length}</p>
           <p className="text-sm font-bold text-slate-500 mt-0.5">Bài đã hoàn thành</p>
         </div>
 

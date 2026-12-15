@@ -1386,7 +1386,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 ? 'Xuất sắc tuyệt vời!'
                 : earnedStars === 2
                 ? 'Rất tốt! Cố thêm chút nữa nhé!'
-                : 'Hoàn thành bài học rồi!'}
+                : earnedStars === 1 ? 'Hoàn thành bài học rồi!' : 'Bé thử lại nhé! Cần đúng ít nhất 60% để qua ải.'}
             </h2>
             <p className="text-slate-600 text-lg font-semibold">
               Bé trả lời đúng{' '}
