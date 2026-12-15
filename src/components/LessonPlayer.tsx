@@ -575,6 +575,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           setBimFeedback({ mood: 'clap', line: 'Bạn đã ghép đủ các cặp rồi!' });
         } else {
           setCombo(0);
+          setBimFeedback({
+            mood: 'encourage',
+            line: 'Bé ghép xong rồi nhưng nhầm quá 2 lần nên chưa được tính điểm. Lần sau chậm lại một chút nhé!',
+          });
         }
       }
     } else {
@@ -620,7 +624,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // Tap anywhere on screen to advance after feedback (right/wrong + explanation) is shown
   useEffect(() => {
     const canAdvanceMain = stage === 'quiz' && isChecked && !scaffoldMode && !saving;
-    const canAdvanceScaffold = stage === 'quiz' && scaffoldMode && scaffoldChecked;
+    const canAdvanceScaffold = stage === 'quiz' && scaffoldMode && scaffoldChecked && !saving;
     if ((!canAdvanceMain && !canAdvanceScaffold) || showScratchpad) return;
 
     const handleTapAnywhere = (event: MouseEvent) => {
@@ -1102,7 +1106,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           )}
 
           {/* TYPE 2: INPUT */}
-          {currentQ.type === 'input' && (
+          {!scaffoldMode && currentQ.type === 'input' && (
             <div className={`flex flex-col sm:flex-row gap-3 ${isChecked ? 'pointer-events-none' : ''}`}>
               <input
                 type="text"
@@ -1129,7 +1133,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           )}
 
           {/* TYPE 3: MATCH PAIRS */}
-          {currentQ.type === 'match' && currentQ.pairs && (
+          {!scaffoldMode && currentQ.type === 'match' && currentQ.pairs && (
             <div className={`space-y-3 ${isChecked ? 'pointer-events-none' : ''}`}>
               <p className="text-sm font-bold text-slate-500">
                 Chạm 1 thẻ ở cột trái, sau đó chạm thẻ tương ứng ở cột phải ({matchedLefts.length}/{currentQ.pairs.length} cặp):
@@ -1191,7 +1195,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           )}
 
           {/* TYPE 4: ORDER WORDS */}
-          {currentQ.type === 'order' && currentQ.orderTokens && (
+          {!scaffoldMode && currentQ.type === 'order' && currentQ.orderTokens && (
             <div className={`space-y-4 ${isChecked ? 'pointer-events-none' : ''}`}>
               {/* Sentence drop zone */}
               <div className="min-h-[76px] p-4 rounded-2xl bg-[#FAF8F5] border-2 border-dashed border-slate-300 flex flex-wrap items-center gap-2">
