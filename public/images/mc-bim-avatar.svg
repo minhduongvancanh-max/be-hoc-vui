@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- Sky Background -->
+  <rect width="120" height="120" fill="#38BDF8"/>
+  <rect x="0" y="88" width="120" height="32" fill="#4ADE80"/>
+  <rect x="0" y="100" width="120" height="20" fill="#8B5A2B"/>
+
+  <!-- Cute Voxel Baby Dragon "Rồng Bim" -->
+  <!-- Little Wings -->
+  <rect x="10" y="54" width="16" height="22" fill="#16A34A" stroke="#14532D" stroke-width="3"/>
+  <rect x="94" y="54" width="16" height="22" fill="#16A34A" stroke="#14532D" stroke-width="3"/>
+
+  <!-- Horns -->
+  <rect x="30" y="12" width="12" height="16" fill="#FACC15" stroke="#854D0E" stroke-width="3"/>
+  <rect x="78" y="12" width="12" height="16" fill="#FACC15" stroke="#854D0E" stroke-width="3"/>
+
+  <!-- Head Block -->
+  <rect x="24" y="24" width="72" height="60" fill="#22C55E" stroke="#14532D" stroke-width="3.5"/>
+  <!-- Top Highlight -->
+  <rect x="28" y="28" width="64" height="10" fill="#4ADE80"/>
+
+  <!-- Cute Big Voxel Eyes -->
+  <rect x="34" y="44" width="16" height="16" fill="#FFFFFF"/>
+  <rect x="42" y="48" width="8" height="10" fill="#0F172A"/>
+  <rect x="44" y="48" width="3" height="3" fill="#FFFFFF"/>
+
+  <rect x="70" y="44" width="16" height="16" fill="#FFFFFF"/>
+  <rect x="70" y="48" width="8" height="10" fill="#0F172A"/>
+  <rect x="72" y="48" width="3" height="3" fill="#FFFFFF"/>
+
+  <!-- Rosy Cheeks -->
+  <rect x="28" y="60" width="10" height="6" fill="#FB7185" opacity="0.85"/>
+  <rect x="82" y="60" width="10" height="6" fill="#FB7185" opacity="0.85"/>
+
+  <!-- Snout & Smile -->
+  <rect x="46" y="62" width="28" height="14" fill="#86EFAC"/>
+  <rect x="52" y="68" width="16" height="4" fill="#14532D"/>
+
+  <!-- Yellow Belly -->
+  <rect x="34" y="84" width="52" height="24" fill="#16A34A" stroke="#14532D" stroke-width="3"/>
+  <rect x="44" y="88" width="32" height="20" fill="#FEF08A"/>
+</svg>

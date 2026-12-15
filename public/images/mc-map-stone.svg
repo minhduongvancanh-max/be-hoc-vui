@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 620" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <pattern id="sTile" width="32" height="32" patternUnits="userSpaceOnUse">
+      <rect width="32" height="32" fill="#64748B"/>
+      <rect x="0" y="0" width="16" height="16" fill="#73849B" opacity="0.6"/>
+      <rect x="16" y="16" width="16" height="16" fill="#526277" opacity="0.6"/>
+      <rect x="16" y="0" width="16" height="16" fill="#6B7B91" opacity="0.4"/>
+    </pattern>
+  </defs>
+  <!-- Cobblestone Base -->
+  <rect width="390" height="620" fill="url(#sTile)"/>
+
+  <!-- Warm Lit Workshop/Cave Road Clearing -->
+  <path d="M115 0 Q145 155 110 310 Q85 465 120 620 L270 620 Q305 465 280 310 Q245 155 275 0 Z" fill="#94A3B8" opacity="0.78"/>
+
+  <!-- Left Wood Workshop & Crafting Table -->
+  <g transform="translate(10, 44)">
+    <rect x="0" y="0" width="76" height="58" fill="#92400E" stroke="#451A03" stroke-width="3"/>
+    <rect x="0" y="0" width="76" height="14" fill="#B45309" stroke="#451A03" stroke-width="2"/>
+    <rect x="12" y="24" width="22" height="22" fill="#D97706" stroke="#451A03" stroke-width="2"/>
+    <rect x="44" y="24" width="20" height="20" fill="#FDE047" opacity="0.9"/>
+  </g>
+
+  <!-- Right Glowing Torch & Gold Ore -->
+  <g transform="translate(310, 62)">
+    <rect x="12" y="34" width="44" height="44" fill="#475569" stroke="#1E293B" stroke-width="2.5"/>
+    <rect x="20" y="42" width="10" height="10" fill="#FACC15"/>
+    <rect x="36" y="54" width="10" height="10" fill="#FDE047"/>
+    <!-- Torch -->
+    <rect x="28" y="8" width="8" height="26" fill="#78350F"/>
+    <rect x="26" y="0" width="12" height="12" fill="#F97316"/>
+    <rect x="29" y="3" width="6" height="6" fill="#FEF08A"/>
+    <circle cx="32" cy="8" r="24" fill="#FDE047" opacity="0.22"/>
+  </g>
+
+  <!-- Left Glowing Torch & Iron Ore -->
+  <g transform="translate(18, 260)">
+    <rect x="4" y="34" width="44" height="44" fill="#475569" stroke="#1E293B" stroke-width="2.5"/>
+    <rect x="12" y="44" width="10" height="8" fill="#E2E8F0"/>
+    <rect x="28" y="58" width="10" height="8" fill="#CBD5E1"/>
+    <rect x="22" y="8" width="8" height="26" fill="#78350F"/>
+    <rect x="20" y="0" width="12" height="12" fill="#F97316"/>
+    <circle cx="26" cy="8" r="26" fill="#FDE047" opacity="0.24"/>
+  </g>
+
+  <!-- Right Spruce Timber & Barrels -->
+  <g transform="translate(306, 282)">
+    <rect x="6" y="10" width="40" height="44" fill="#78350F" stroke="#451A03" stroke-width="2.5"/>
+    <rect x="6" y="20" width="40" height="6" fill="#334155"/>
+    <rect x="6" y="40" width="40" height="6" fill="#334155"/>
+    <rect x="34" y="32" width="38" height="38" fill="#B45309" stroke="#451A03" stroke-width="2.5"/>
+  </g>
+
+  <!-- Bottom Left Anvil & Torch -->
+  <g transform="translate(16, 480)">
+    <rect x="8" y="20" width="46" height="14" fill="#334155" stroke="#0F172A" stroke-width="2"/>
+    <rect x="18" y="34" width="26" height="16" fill="#475569" stroke="#0F172A" stroke-width="2"/>
+    <rect x="10" y="50" width="42" height="12" fill="#334155" stroke="#0F172A" stroke-width="2"/>
+  </g>
+
+  <!-- Bottom Right Minecart Rails & Chest -->
+  <g transform="translate(306, 490)">
+    <rect x="12" y="16" width="44" height="34" fill="#B45309" stroke="#451A03" stroke-width="2.5"/>
+    <rect x="12" y="28" width="44" height="4" fill="#451A03"/>
+    <rect x="30" y="25" width="8" height="10" fill="#FDE047"/>
+  </g>
+</svg>

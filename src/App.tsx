@@ -321,66 +321,73 @@ export function App() {
     { id: 'parent', label: 'Phụ huynh', icon: <ShieldCheck className="w-6 h-6" /> },
   ];
 
+  const activeBiome = stage ? Math.min(2, Math.floor((stage.number - 1) / 5)) : 0;
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-200 via-pink-100/70 to-emerald-100 flex justify-center sm:py-3 sm:px-3">
+    <div className="mc-shell min-h-screen flex justify-center sm:py-3 sm:px-3">
       <ConfettiBurst active={confettiActive} />
 
-      {/* MOBILE / TABLET GAME SHELL */}
+      {/* MOBILE / TABLET MINECRAFT VOXEL GAME SHELL */}
       <div
-        className={`relative w-full min-h-dvh sm:min-h-[calc(100vh-24px)] bg-[#FAF8F5] sm:rounded-[2.5rem] sm:border-[5px] sm:border-white shadow-2xl overflow-hidden flex flex-col transition-all duration-300 ${
+        className={`mc-frame relative w-full min-h-dvh sm:min-h-[calc(100vh-24px)] sm:rounded-[2rem] sm:border-[5px] overflow-hidden flex flex-col transition-all duration-300 ${
           isWideView ? 'sm:max-w-[920px]' : 'sm:max-w-[560px] md:max-w-[700px]'
         }`}
       >
-        {/* TOP CANDY CRUSH STYLE BAR (Pink Candy Stripes + Center Avatar Frame) */}
-        <header className="candy-topbar sticky top-0 z-30 px-3 sm:px-5 py-2.5 rounded-b-3xl">
+        {/* TOP MINECRAFT WOOD/STONE HUD BAR (Candy Crush layout × Voxel 3D) */}
+        <header className="mc-topbar sticky top-0 z-30 px-3 sm:px-5 py-2">
           <div className="flex items-center justify-between gap-2">
-            {/* Left: Sound + Streak Pill */}
+            {/* Left: Sound + Streak Heart Pill */}
             <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={toggleSound}
                 title={soundOn ? 'Tắt âm thanh' : 'Bật âm thanh'}
-                className="w-9 h-9 rounded-full bg-white/90 text-pink-600 shadow-sm flex items-center justify-center cursor-pointer active:scale-95"
+                className="mc-icon-btn w-9 h-9 bg-[#fff8e7] text-[#5c3614] flex items-center justify-center cursor-pointer"
               >
                 {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
               </button>
 
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 border-2 border-pink-200 shadow-xs">
-                <Flame className="w-4 h-4 text-rose-500 fill-rose-500" />
-                <span className="font-black text-xs sm:text-sm text-rose-700">
+              <div className="mc-hud-pill flex items-center gap-1 px-2.5 py-1">
+                <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+                <span className="font-black text-xs sm:text-sm text-[#4a2c12]">
                   {user.streakDays} <span className="hidden xs:inline">ngày</span>
                 </span>
               </div>
             </div>
 
-            {/* Center: Framed Child Avatar (Tap to switch child) */}
+            {/* Center: Framed Voxel Bim Avatar (Tap to switch child) */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setProfileMenuOpen((v) => !v)}
-                className="relative w-12 h-12 rounded-2xl bg-gradient-to-b from-sky-100 to-white border-[3px] border-[#38BDF8] shadow-md flex items-center justify-center text-2xl cursor-pointer active:scale-95"
+                className="relative w-12 h-12 rounded-xl bg-[#38BDF8] border-[3px] border-[#facc15] shadow-md flex items-center justify-center cursor-pointer active:scale-95 overflow-visible"
+                style={{ boxShadow: '0 0 0 2px #3c210b, 0 4px 8px rgba(0,0,0,0.4)' }}
                 title={`${user.childName} (Lớp ${user.grade}) - Bấm để đổi hồ sơ bé`}
               >
-                <span>{user.avatar}</span>
+                <img
+                  src="/images/mc-bim-avatar.jpg"
+                  alt={user.childName}
+                  className="w-full h-full object-cover rounded-lg"
+                />
                 {user.accessory && (
-                  <span className="absolute -top-2.5 -right-1.5 text-sm">{user.accessory}</span>
+                  <span className="absolute -top-2.5 -right-1.5 text-sm drop-shadow">{user.accessory}</span>
                 )}
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-60 bg-white rounded-3xl border-4 border-pink-200 shadow-2xl p-2.5 z-50 space-y-1.5 animate-pop">
+                <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-60 bg-[#fff9eb] rounded-xl border-4 border-[#4a2c12] shadow-2xl p-2.5 z-50 space-y-1.5 animate-pop">
                   <button
                     type="button"
                     onClick={() => {
                       setProfileMenuOpen(false);
                       setShowPetRoom(true);
                     }}
-                    className="btn-3d w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-pink-400 to-rose-500 border-rose-700 text-white font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="mc-btn mc-btn-emerald w-full py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Heart className="w-4 h-4 fill-white" />
-                    Vào Phòng Thú Cưng ({user.avatar})
+                    Vào Phòng Rồng Bim ({user.avatar})
                   </button>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 text-center pt-1">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-[#7c4d25] text-center pt-1">
                     Hồ sơ các bé ({user.profiles.length})
                   </p>
                   {user.profiles.map((p) => (
@@ -388,16 +395,16 @@ export function App() {
                       key={p.id}
                       type="button"
                       onClick={() => handleSwitchProfile(p.id)}
-                      className={`w-full flex items-center gap-2.5 p-2.5 rounded-2xl text-left cursor-pointer ${
+                      className={`w-full flex items-center gap-2.5 p-2 rounded-lg text-left cursor-pointer border-2 ${
                         p.id === user.activeProfileId
-                          ? 'bg-pink-50 border-2 border-pink-300 text-pink-900 font-black'
-                          : 'hover:bg-slate-50 text-slate-700 font-bold'
+                          ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d] font-black'
+                          : 'border-transparent hover:bg-[#fef3c7] text-[#4a2c12] font-bold'
                       }`}
                     >
                       <span className="text-2xl">{p.avatar}</span>
                       <div>
                         <p className="text-sm leading-tight">{p.childName}</p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-[#7c4d25]">
                           Lớp {p.grade} · ⭐ {p.totalStars}
                         </p>
                       </div>
@@ -407,18 +414,18 @@ export function App() {
               )}
             </div>
 
-            {/* Right: Gold Stars Pill + Logout */}
+            {/* Right: Gold Ingot / Stars Pill + Logout */}
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 border-2 border-amber-200 shadow-xs">
-                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                <span className="font-black text-xs sm:text-sm text-amber-900">{user.totalStars}</span>
+              <div className="mc-hud-pill flex items-center gap-1 px-2.5 py-1">
+                <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                <span className="font-black text-xs sm:text-sm text-[#4a2c12]">{user.totalStars}</span>
               </div>
 
               <button
                 type="button"
                 onClick={handleLogout}
                 title="Đăng xuất"
-                className="w-9 h-9 rounded-full bg-gradient-to-b from-[#FF4DA6] to-[#DB2777] border-2 border-white/80 text-white shadow-sm flex items-center justify-center cursor-pointer active:scale-95"
+                className="mc-icon-btn w-9 h-9 bg-gradient-to-b from-[#ef4444] to-[#b91c1c] text-white flex items-center justify-center cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -428,7 +435,7 @@ export function App() {
 
         {/* TREASURE TOAST */}
         {treasureToast && (
-          <div className="mx-3 mt-3 p-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-white font-black text-sm text-center shadow-lg animate-pop z-20">
+          <div className="mx-3 mt-3 p-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 border-[3px] border-[#4a2c12] text-white font-black text-sm text-center shadow-lg animate-pop z-20">
             {treasureToast}
           </div>
         )}
@@ -436,7 +443,7 @@ export function App() {
         {/* MAIN SCROLLABLE VIEWPORT */}
         <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
           {showBubbleGame ? (
-            <div className="p-3 sm:p-6">
+            <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome={activeBiome}>
               <BubblePopGame
                 grade={selectedGrade}
                 subject={selectedSubject}
@@ -445,7 +452,7 @@ export function App() {
               />
             </div>
           ) : activeLesson ? (
-            <div className="p-3 sm:p-6">
+            <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome={activeBiome}>
               <BimWardrobe key={user.activeProfileId} profileId={user.activeProfileId}>
                 <LessonPlayer key={lessonRun}
                   lesson={activeLesson}
@@ -472,7 +479,7 @@ export function App() {
                 startStage({...final, build});
               }} />
           ) : activeTab === 'rewards' ? (
-            <div className="p-4 sm:p-6">
+            <div className="mc-stage-viewport mc-voxel-scope p-4 sm:p-6" data-biome="1">
               <AchievementsView
                 user={user}
                 progress={progress}
@@ -484,7 +491,7 @@ export function App() {
               />
             </div>
           ) : (
-            <div className="p-4 sm:p-6">
+            <div className="mc-stage-viewport mc-voxel-scope p-4 sm:p-6" data-biome="2">
               <ParentCorner
                 user={user}
                 rewards={rewards}
@@ -497,9 +504,9 @@ export function App() {
           )}
         </main>
 
-        {/* BOTTOM CANDY CRUSH STYLE 5-TAB DOCK */}
-        <nav className="candy-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-1.5 py-1.5">
-          <div className="grid grid-cols-3 gap-1">
+        {/* BOTTOM MINECRAFT 3-TAB DOCK */}
+        <nav className="mc-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-2 py-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {bottomTabs.map((tab) => {
               const active = activeTab === tab.id && !activeLesson;
               return (
@@ -512,10 +519,10 @@ export function App() {
                     setStage(null);
                     setActiveTab(tab.id);
                   }}
-                  className={`relative flex flex-col items-center justify-center py-2 rounded-2xl transition-all cursor-pointer focus:outline-none ${
+                  className={`mc-tab-btn relative flex flex-col items-center justify-center py-2 cursor-pointer focus:outline-none ${
                     active
-                      ? 'bg-white !text-pink-600 shadow-md -translate-y-0.5'
-                      : 'bg-transparent text-white hover:bg-white/15'
+                      ? 'mc-tab-btn-active text-white'
+                      : 'bg-black/15 text-[#fef3c7] hover:bg-black/25'
                   }`}
                 >
                   {tab.badge !== undefined && (
@@ -523,12 +530,8 @@ export function App() {
                       {tab.badge}
                     </span>
                   )}
-                  <span className={active ? 'text-pink-600' : 'text-white'}>{tab.icon}</span>
-                  <span
-                    className={`text-[10px] sm:text-xs font-black mt-0.5 leading-none ${
-                      active ? 'text-pink-600' : 'text-white'
-                    }`}
-                  >
+                  <span className="text-white">{tab.icon}</span>
+                  <span className="text-[11px] sm:text-xs font-black mt-0.5 leading-none text-white drop-shadow-[0_1px_0_rgba(0,0,0,0.6)]">
                     {tab.label}
                   </span>
                 </button>

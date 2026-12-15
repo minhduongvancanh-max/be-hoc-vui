@@ -1,42 +1,45 @@
 .lesson-world {
-  --sky: #d9f2ff;
-  --paper: #f7fcff;
-  --edge: #a8d8e6;
+  --sky: #dcfce7;
+  --paper: #fffaf0;
+  --edge: #6b4423;
+  background: transparent;
 }
 .lesson-world[data-subject="vietnamese"] {
-  --sky: #ffe5ae;
+  --sky: #fef3c7;
   --paper: #fffaf0;
-  --edge: #e7c78b;
+  --edge: #7c4d25;
 }
 .lesson-world[data-subject="english"] {
-  --sky: #ccefdc;
-  --paper: #f5fcf4;
-  --edge: #a4d8bd;
+  --sky: #e0f2fe;
+  --paper: #f8fcff;
+  --edge: #0369a1;
 }
 .lesson-world .lesson-surface {
-  border-color: var(--edge);
-  background:
-    radial-gradient(ellipse 5rem 1.6rem at 84% 0, #ffffffb8 94%, transparent 100%),
-    radial-gradient(ellipse 3.6rem 2.3rem at 78% 0, #ffffffb8 94%, transparent 100%),
-    linear-gradient(155deg, var(--sky), var(--paper) 13rem);
-  box-shadow: 0 4px 0 var(--edge), 0 12px 24px -18px #34585b80;
+  border: 4px solid var(--edge);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--paper) 0%, #f3e6cc 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.85),
+    0 6px 0 #4a2c12,
+    0 14px 28px rgba(0, 0, 0, 0.3);
 }
-.lesson-world .lesson-guidance { border-color: #d5ad64; }
+.lesson-world .lesson-guidance { border-color: #b45309; }
 .lesson-combo, .lesson-score {
   display: inline-flex;
   align-items: center;
   gap: .3rem;
-  border-radius: 2rem;
+  border-radius: 8px;
+  border: 2.5px solid #4a2c12;
   padding: .22rem .65rem;
   font-weight: 900;
 }
-.lesson-combo { color: #8c3a10; background: #ffedd5; font-size: .8rem; }
+.lesson-combo { color: #7c2d12; background: #fed7aa; font-size: .8rem; }
 .lesson-combo[data-milestone="true"] {
-  color: #72350e;
-  background: #ffe7a4;
-  box-shadow: inset 0 0 0 2px #f9ba44;
+  color: #451a03;
+  background: #fde047;
+  box-shadow: inset 0 0 0 2px #f59e0b;
 }
-.lesson-score { position: relative; z-index: 2; color: #754712; background: #fff6d9; }
+.lesson-score { position: relative; z-index: 2; color: #451a03; background: #fef08a; }
 .lesson-flying-star {
   position: absolute;
   left: .55rem;
@@ -46,7 +49,7 @@
   font-size: 1.6rem;
   line-height: 1;
   color: #ffc532;
-  text-shadow: 0 1px 2px #97600b;
+  text-shadow: 0 2px 2px #4a2c12;
 }
 @media (prefers-reduced-motion: reduce) {
   .lesson-world, .lesson-world *, .lesson-world *::before, .lesson-world *::after {

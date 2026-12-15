@@ -61,40 +61,43 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   }
 
   return (
-    <div className="min-h-dvh bg-gradient-to-b from-sky-300 via-sky-200 to-emerald-200 flex items-center justify-center sm:p-4">
-      {/* Mobile / Tablet Portrait Game Splash Frame (fits cleanly within 100dvh) */}
-      <div className="relative w-full sm:max-w-[460px] md:max-w-[520px] min-h-dvh sm:min-h-[760px] sm:max-h-[860px] sm:rounded-[2.75rem] sm:border-[6px] sm:border-white shadow-2xl overflow-hidden flex flex-col justify-between bg-sky-300">
-        {/* Scenic 3D Background (full bleed, zero bottom seam) */}
+    <div className="mc-shell min-h-dvh flex items-center justify-center sm:p-4">
+      {/* Mobile / Tablet Portrait Minecraft Voxel Splash Frame (Candy Crush Saga layout × Minecraft 3D) */}
+      <div className="mc-frame relative w-full sm:max-w-[460px] md:max-w-[520px] min-h-dvh sm:min-h-[760px] sm:max-h-[860px] sm:rounded-[2rem] sm:border-[6px] overflow-hidden flex flex-col justify-between bg-[#38BDF8]">
+        {/* Full-bleed Voxel World Background */}
         <img
-          src="/images/map-math.jpg"
+          src="/images/mc-splash.svg"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover scale-105"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-sky-400/50 via-transparent to-emerald-900/35" />
 
-        {/* Animated Clouds */}
-        <div className="pointer-events-none absolute top-14 left-5 text-4xl opacity-80 animate-cloud select-none">
-          ☁️
-        </div>
-        <div className="pointer-events-none absolute top-28 right-6 text-3xl opacity-75 animate-cloud-slow select-none">
-          ☁️
-        </div>
-
-        {/* Hanging 3D Candy-style Logo */}
+        {/* Hanging Wooden/Stone 3D Game Sign (like Reference #1) */}
         <div className="relative z-10 flex flex-col items-center pt-0">
-          {/* Hanging cord */}
-          <div className="w-1.5 h-7 bg-white/95 shadow-xs" />
+          {/* Hanging wooden chains */}
+          <div className="flex gap-28">
+            <div className="w-2 h-8 bg-[#5c3614] border-x border-[#2b1706]" />
+            <div className="w-2 h-8 bg-[#5c3614] border-x border-[#2b1706]" />
+          </div>
 
           <div className="relative animate-float flex items-center justify-center">
-            <div className="relative px-6 py-3 rounded-[1.75rem] bg-white/95 border-4 border-amber-300 shadow-xl text-center">
-              <h1 className="logo-3d text-4xl sm:text-5xl font-black tracking-tight leading-none">
+            <div
+              className="relative px-7 py-3.5 rounded-xl border-4 border-[#3c210b] shadow-2xl text-center"
+              style={{
+                background: 'linear-gradient(180deg, #b87e48 0%, #8c5829 60%, #6d411b 100%)',
+                boxShadow: 'inset 0 3px 0 rgba(255,232,189,0.5), 0 6px 0 #3c210b, 0 14px 24px rgba(0,0,0,0.4)',
+              }}
+            >
+              <h1
+                className="text-4xl sm:text-5xl font-black tracking-tight leading-none text-[#FEF08A]"
+                style={{ textShadow: '0 4px 0 #3c210b, 2px 2px 0 #3c210b' }}
+              >
                 Bé Học Vui
               </h1>
 
               {/* Side vertical tag like Candy Crush SAGA */}
-              <div className="absolute -right-5 -top-3 rotate-6 bg-white border-2 border-rose-500 rounded-xl px-2 py-1.5 shadow-md">
-                <p className="text-[10px] font-black text-rose-600 leading-tight tracking-widest">
+              <div className="absolute -right-6 -top-3 rotate-6 bg-[#fff9eb] border-[3px] border-[#3c210b] rounded-lg px-2 py-1.5 shadow-md">
+                <p className="text-[10px] font-black text-[#b91c1c] leading-tight tracking-widest">
                   LỚP
                   <br />
                   1–5
@@ -103,28 +106,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
             </div>
           </div>
 
-          <div className="mt-3 px-4 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-white shadow-sm">
-            <p className="text-xs font-black text-sky-800">
-              🌟 Toán · Tiếng Việt · Tiếng Anh · Chuẩn Bộ GD&ĐT
+          <div className="mt-3 px-4 py-1.5 rounded-lg bg-[#fff9eb]/95 border-[3px] border-[#4a2c12] shadow-md">
+            <p className="text-xs font-black text-[#3c210b]">
+              ⛏️ Toán · Tiếng Việt · Tiếng Anh · Thế Giới Khối Voxel
             </p>
           </div>
         </div>
 
-        {/* Center Glossy 3D App Logo */}
+        {/* Center Voxel Bim Dragon Emblem */}
         <div className="relative z-10 flex justify-center my-2">
-          <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[2.25rem] overflow-hidden border-[5px] border-white shadow-2xl animate-float bg-sky-200">
+          <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-2xl overflow-hidden border-[5px] border-[#4a2c12] shadow-2xl animate-float bg-[#38BDF8]"
+               style={{ boxShadow: '0 0 0 3px #facc15, 0 12px 24px rgba(0,0,0,0.4)' }}>
             <img
-              src="/images/app-logo.jpg"
-              alt="Logo Bé Học Vui"
+              src="/images/mc-bim-avatar.jpg"
+              alt="Rồng Bim Voxel"
               className="w-full h-full object-cover"
             />
           </div>
         </div>
 
-        {/* Bottom Big Glossy Candy Buttons */}
-        <div className="relative z-10 px-6 pb-6 pt-2 space-y-2.5">
+        {/* Bottom Big 3D Voxel Game Buttons (like Reference #1) */}
+        <div className="relative z-10 px-6 pb-6 pt-2 space-y-3">
           {error && !showAuthModal && (
-            <div className="p-3 rounded-2xl bg-rose-500 text-white text-xs font-bold text-center shadow-md">
+            <div className="p-3 rounded-xl bg-rose-600 border-2 border-rose-900 text-white text-xs font-bold text-center shadow-md">
               {error}
             </div>
           )}
@@ -133,9 +137,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
             type="button"
             disabled={loading}
             onClick={handleQuickPlay}
-            className="pill-glossy btn-shine w-full py-4 rounded-full bg-gradient-to-b from-[#FF4DA6] to-[#E11D74] border-2 border-white/80 text-white font-black text-2xl tracking-wide cursor-pointer"
+            className="mc-btn mc-btn-emerald w-full py-4 text-2xl tracking-wide cursor-pointer"
           >
-            {loading ? 'Đang vào...' : 'Chơi'}
+            {loading ? 'Đang vào thế giới...' : 'Chơi'}
           </button>
 
           <button
@@ -145,12 +149,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
               setError('');
               setShowAuthModal(true);
             }}
-            className="pill-glossy w-full py-3.5 rounded-full bg-gradient-to-b from-[#38BDF8] to-[#0284C7] border-2 border-white/80 text-white font-black text-base tracking-wide cursor-pointer"
+            className="mc-btn mc-btn-diamond w-full py-3.5 text-base tracking-wide cursor-pointer"
           >
-            Đăng nhập / Tạo tài khoản bé
+            Lấy lại tiến trình chơi
           </button>
 
-          <p className="text-center text-[11px] font-extrabold text-white drop-shadow-xs">
+          <p className="text-center text-[11px] font-extrabold text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.75)]">
             Tài khoản mẫu có sẵn 2 bé · PIN Phụ huynh: 1234
           </p>
         </div>
