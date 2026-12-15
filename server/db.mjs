@@ -211,6 +211,24 @@ const schema = `
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS streak_freezes (
+    profile_id INTEGER PRIMARY KEY REFERENCES child_profiles(id) ON DELETE CASCADE,
+    bought_on TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS learning_events (
+    profile_id INTEGER NOT NULL REFERENCES child_profiles(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    stage_id TEXT NOT NULL,
+    question_index INTEGER,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (profile_id, event_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_learning_events_profile_date
+    ON learning_events (profile_id, created_at);
+
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
@@ -248,6 +266,9 @@ const schema = `
     studied_at TEXT NOT NULL,
     FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
   );
+
+  CREATE INDEX IF NOT EXISTS idx_activity_logs_profile_date
+    ON activity_logs_v2 (profile_id, studied_at);
 
   CREATE TABLE IF NOT EXISTS parent_rewards (
     id ${identity},
@@ -439,21 +460,14 @@ export function createSessionToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
-export function getTodayStr() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+// Vietnam has one UTC+7 offset throughout the year, including on UTC hosts.
+export function getTodayStr(epoch = Date.now()) {
+  return new Date(epoch + 7 * 3600_000).toISOString().slice(0, 10);
 }
 
-export function getYesterdayStr() {
-  const now = new Date();
-  now.setDate(now.getDate() - 1);
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+export function studyDayBounds(date) {
+  const start = Date.parse(date + 'T00:00:00+07:00');
+  return [new Date(start).toISOString(), new Date(start + 86400_000).toISOString()];
 }
 
 export const IDENTITY_TABLES = [

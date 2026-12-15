@@ -1,3 +1,4 @@
+import { isTrainStage } from '../utils/stageGame';
 import { Grade, Lesson, Question, SubjectId } from '../types';
 import { allLessons } from './curriculum';
 import { VERTICAL_SLICE_LESSONS } from './verticalSlices';
@@ -126,7 +127,7 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 100): St
         : pos === 0
         ? `Khám phá ${regionName}`
         : pos === 1
-        ? `Bong bóng ${tierMeta.name}`
+        ? `${isTrainStage(number) ? 'Tàu chuyển ray' : 'Bong bóng'} ${tierMeta.name}`
         : pos === 2
         ? `Luyện tập ${tierMeta.name}`
         : pos === 3

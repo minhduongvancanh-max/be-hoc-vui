@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Brain,
   Calculator,
@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { api, clearToken, getSavedToken, saveProfileId } from './api';
+import { ApiError, api, clearToken, getSavedToken, saveProfileId } from './api';
 import { flushAttemptQueue } from './utils/attemptQueue';
 import {
   Grade,
@@ -31,16 +31,21 @@ import {
 } from './types';
 import { AuthScreen } from './components/AuthScreen';
 import { BimWardrobe } from './components/BimGifts';
-import { LessonPlayer } from './components/LessonPlayer';
-import { AchievementsView } from './components/AchievementsView';
-import { ParentCorner } from './components/ParentCorner';
+const LessonPlayer = lazy(() => import('./components/LessonPlayer').then(m => ({default: m.LessonPlayer})));
+const AchievementsView = lazy(() => import('./components/AchievementsView').then(m => ({default: m.AchievementsView})));
+const ParentCorner = lazy(() => import('./components/ParentCorner').then(m => ({default: m.ParentCorner})));
 import { EyeCareModal } from './components/EyeCareModal';
-import { SagaMap } from './components/SagaMap';
-import { journey, Stage } from './data/journey';
+const SagaMap = lazy(() => import('./components/SagaMap').then(m => ({default: m.SagaMap})));
+import type { Stage } from './data/journey';
 import { ConfettiBurst } from './components/ConfettiBurst';
-import { BubblePopGame } from './components/BubblePopGame';
-import { PetRoomModal } from './components/PetRoomModal';
+const BubblePopGame = lazy(() => import('./components/BubblePopGame').then(m => ({default: m.BubblePopGame})));
+const PetRoomModal = lazy(() => import('./components/PetRoomModal').then(m => ({default: m.PetRoomModal})));
 import { isSoundEnabled, playClickSound, playSuccessFanfare, setSoundEnabled } from './utils/sound';
+
+const DailyQuests = lazy(() => import('./components/DailyQuests').then(m => ({default: m.DailyQuests})));
+import './components/VoxelMap.css';
+import { isTrainStage } from './utils/stageGame';
+import { readActiveStage, rememberActiveStage, forgetActiveStage } from './utils/activeStage';
 
 type NavTab = 'map' | 'rewards' | 'parent';
 
@@ -52,6 +57,7 @@ export function App() {
   const [wrongQuestions, setWrongQuestions] = useState<Question[]>([]);
   const [rewards, setRewards] = useState<ParentReward[]>([]);
   const [redemptions, setRedemptions] = useState<RewardRedemption[]>([]);
+  const [sessionError, setSessionError] = useState(false);
   const [booting, setBooting] = useState(true);
 
   const [activeTab, setActiveTab] = useState<NavTab>('map');
@@ -72,14 +78,16 @@ export function App() {
   const [pendingLeaveAction, setPendingLeaveAction] = useState<null | { label: string; run: () => void }>(null);
 
   function guardedLeave(label: string, action: () => void) {
+    const leave = () => { if (user) forgetActiveStage(user.activeProfileId); action(); };
     if (reviewLocked) {
-      setPendingLeaveAction({ label, run: action });
+      setPendingLeaveAction({ label, run: leave });
       return;
     }
-    action();
+    leave();
   }
 
   async function loadSession(profileId?: number, overrideGrade?: Grade) {
+    setSessionError(false);
     const token = getSavedToken();
     if (!token) {
       setBooting(false);
@@ -89,16 +97,20 @@ export function App() {
       const data = await api.me(profileId);
       saveProfileId(data.user.activeProfileId);
       setUser(data.user);
-      setSelectedGrade(overrideGrade ?? data.user.grade);
+      setSelectedGrade(overrideGrade ?? readActiveStage(data.user.activeProfileId)?.grade ?? data.user.grade);
       setProgress(data.progress);
       setTodayLessonsCompleted(data.todayLessonsCompleted);
       setClaimedTreasures(data.claimedTreasures || []);
       setWrongQuestions(data.wrongQuestions || []);
       setRewards(data.rewards || []);
       setRedemptions(data.redemptions || []);
-    } catch {
-      clearToken();
-      setUser(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken();
+        setUser(null);
+      } else {
+        setSessionError(true);
+      }
     } finally {
       setBooting(false);
     }
@@ -148,7 +160,24 @@ export function App() {
     return map;
   }, [progress]);
 
+  const [loaded, setLoaded] = useState<{grade: Grade; journey: typeof import('./data/journey').journey}>();
+  const [contentError, setContentError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const journey = loaded?.grade === selectedGrade ? loaded.journey : undefined;
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    setContentError(false);
+    void Promise.all([import('./data/journey'), import('./data/browserCurriculum')])
+      .then(async ([module, bank]) => {
+        await bank.loadGrade(selectedGrade);
+        if (active) setLoaded({grade: selectedGrade, journey: module.journey});
+      }).catch(() => { if (active) setContentError(true); });
+    return () => { active = false; };
+  }, [Boolean(user), selectedGrade, loadAttempt]);
+
   const stages = useMemo(() => {
+    if (!journey) return [];
     const base = journey(selectedGrade, selectedSubject, 100);
     let highestDone = 0;
     for (const s of base) {
@@ -171,7 +200,26 @@ export function App() {
     }
     const totalStages = highestDone >= 100 ? Math.ceil((highestDone + 5) / 5) * 5 : 100;
     return totalStages > 100 ? journey(selectedGrade, selectedSubject, totalStages) : base;
-  }, [selectedGrade, selectedSubject, progressMap, claimedTreasures]);
+  }, [journey, selectedGrade, selectedSubject, progressMap, claimedTreasures]);
+
+  const restoredProfile = useRef<number | null>(null);
+  useEffect(() => {
+    const profile = user?.activeProfileId;
+    if (!profile) { restoredProfile.current = null; return; }
+    if (!journey || booting || restoredProfile.current === profile) return;
+    const draft = readActiveStage(profile);
+    if (draft && selectedGrade !== draft.grade) { setSelectedGrade(draft.grade); return; }
+    restoredProfile.current = profile;
+    if (!draft) return;
+    const found = draft.number ? journey(draft.grade, draft.subject, Math.max(100, draft.number))[draft.number - 1] : null;
+    if (!draft.lesson && found?.activity !== 'bubble') return;
+    setSelectedGrade(draft.grade);
+    setSelectedSubject(draft.subject);
+    setActiveTab('map');
+    setStage(found ?? null);
+    setActiveLesson(draft.lesson);
+    setShowBubbleGame(!draft.lesson);
+  }, [user?.activeProfileId, journey, booting]);
 
   async function handleAuthSuccess(loggedUser: UserProfile, pickedGrade?: Grade) {
     saveProfileId(loggedUser.activeProfileId);
@@ -219,15 +267,22 @@ export function App() {
 
   function startStage(next: Stage) {
     setStage(next);
-    if (next.activity === 'bubble') setShowBubbleGame(true);
+    if (next.activity === 'bubble') {
+      rememberActiveStage(user!.activeProfileId, selectedGrade, selectedSubject, next.number, null);
+      setShowBubbleGame(true);
+    }
     else if (next.activity === 'chest') void handleClaimTreasure(next.id);
-    else setActiveLesson(next.build());
+    else {
+      const lesson = next.build();
+      rememberActiveStage(user!.activeProfileId, selectedGrade, selectedSubject, next.number, lesson);
+      setActiveLesson(lesson);
+    }
   }
 
   function launchWrongReview() {
     if (wrongQuestions.length === 0) return;
     setStage(null);
-    setActiveLesson({
+    const lesson: Lesson = {
       id: `review-${Date.now()}`,
       subject: selectedSubject,
       grade: selectedGrade,
@@ -244,7 +299,9 @@ export function App() {
       questions: wrongQuestions.slice(0, 6),
       isReview: true,
       isDynamic: true,
-    });
+    };
+    rememberActiveStage(user!.activeProfileId, selectedGrade, selectedSubject, null, lesson);
+    setActiveLesson(lesson);
   }
 
   async function handleClaimTreasure(key: string) {
@@ -314,6 +371,7 @@ export function App() {
       totalQuestions: result.totalQuestions,
       durationSeconds: result.durationSeconds,
     });
+    forgetActiveStage(res.user.activeProfileId);
     setUser(res.user);
     setProgress(res.progress);
     setTodayLessonsCompleted(res.todayLessonsCompleted);
@@ -327,7 +385,7 @@ export function App() {
   }) {
     const res = await api.completeLesson({
       lessonId: stage!.id,
-      lessonTitle: `Mini-Game Bắn Bong Bóng Kiến Thức · Lớp ${selectedGrade}`,
+      lessonTitle: `${isTrainStage(stage?.number) ? "Tàu chuyển ray" : "Bắn Bong Bóng Kiến Thức"} · Lớp ${selectedGrade}`,
       subject: selectedSubject,
       grade: selectedGrade,
       level: 'standard',
@@ -335,6 +393,7 @@ export function App() {
       totalQuestions: result.totalQuestions,
       durationSeconds: result.durationSeconds,
     });
+    forgetActiveStage(res.user.activeProfileId);
     setUser(res.user);
     setProgress(res.progress);
     setTodayLessonsCompleted(res.todayLessonsCompleted);
@@ -350,6 +409,13 @@ export function App() {
         </div>
       </div>
     );
+  }
+
+  if (sessionError) {
+    return <div className="p-6 text-center">
+      <p>Chưa kết nối được với máy chủ.</p>
+      <button className="mc-btn mc-btn-emerald mt-3 p-3" onClick={() => void loadSession()}>Thử kết nối lại</button>
+    </div>;
   }
 
   if (!user) {
@@ -486,13 +552,16 @@ export function App() {
 
         {/* MAIN SCROLLABLE VIEWPORT */}
         <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
+          <Suspense fallback={<p role="status" className="p-4">Đang tải…</p>}>
           {showBubbleGame ? (
             <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome={activeBiome}>
               <BubblePopGame
+                stageId={stage?.id} stageNumber={stage?.number} profileId={user.activeProfileId}
                 grade={selectedGrade}
                 subject={selectedSubject}
                 onReviewLockChange={setReviewLocked}
                 onExit={() => {
+                  forgetActiveStage(user.activeProfileId);
                   setReviewLocked(false);
                   setShowBubbleGame(false);
                 }}
@@ -503,16 +572,18 @@ export function App() {
             <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome={activeBiome}>
               <BimWardrobe key={user.activeProfileId} profileId={user.activeProfileId}>
                 <LessonPlayer key={lessonRun}
+                  profileId={user.activeProfileId}
                   lesson={activeLesson}
                   avatar={user.avatar}
                   accessory={user.accessory}
                   onReviewLockChange={setReviewLocked}
                   onExit={() => {
+                  forgetActiveStage(user.activeProfileId);
                     setReviewLocked(false);
                     setActiveLesson(null);
                     setStage(null);
                   }}
-                  onReplayDynamic={stage ? () => { setActiveLesson(stage.build()); setLessonRun(n=>n+1); } : undefined}
+                  onReplayDynamic={stage ? () => { const lesson = stage.build(); rememberActiveStage(user.activeProfileId, selectedGrade, selectedSubject, stage.number, lesson); setActiveLesson(lesson); setLessonRun(n=>n+1); } : undefined}
                   onWrongAnswer={handleWrongAnswer}
                   onResolveWrong={handleResolveWrong}
                   onFinish={handleCompleteLesson}
@@ -520,7 +591,7 @@ export function App() {
               </BimWardrobe>
             </div>
           ) : activeTab === 'map' ? (
-            <SagaMap grade={selectedGrade} subject={selectedSubject} stages={stages} progress={progressMap}
+            !journey ? (contentError ? <button className="p-4" onClick={() => setLoadAttempt(a => a + 1)}>Tải lại bài học</button> : <p role="status" className="p-4">Đang mở bản đồ…</p>) : <SagaMap grade={selectedGrade} subject={selectedSubject} stages={stages} progress={progressMap}
               claimed={claimedTreasures} selectGrade={setSelectedGrade} selectSubject={setSelectedSubject}
               start={startStage} review={launchWrongReview} mistakes={wrongQuestions.length}
               practice={() => {
@@ -530,6 +601,7 @@ export function App() {
               }} />
           ) : activeTab === 'rewards' ? (
             <div className="mc-stage-viewport mc-voxel-scope p-4 sm:p-6" data-biome="1">
+              <DailyQuests totalStars={user.totalStars} key={user.activeProfileId} profileId={user.activeProfileId} onWalletChange={(id, totalStars) => setUser(current => current?.activeProfileId === id ? {...current, totalStars} : current)} />
               <AchievementsView
                 user={user}
                 progress={progress}
@@ -552,6 +624,7 @@ export function App() {
               />
             </div>
           )}
+          </Suspense>
         </main>
 
         {/* BOTTOM MINECRAFT 3-TAB DOCK */}
@@ -628,14 +701,14 @@ export function App() {
         </div>
       )}
 
-      <PetRoomModal
+      {showPetRoom && <Suspense fallback={null}><PetRoomModal
         open={showPetRoom}
         childName={user.childName}
         avatar={user.avatar}
         accessory={user.accessory}
         totalStars={user.totalStars}
         onClose={() => setShowPetRoom(false)}
-      />
+      /></Suspense>}
 
       <EyeCareModal
         open={showEyeBreak}

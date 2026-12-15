@@ -39,9 +39,21 @@ export function saveProfileId(id: number) {
   localStorage.setItem(PROFILE_KEY, String(id));
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export interface DailyQuestState {
+  date: string;
+  quests: { id: string; title: string; progress: number; target: number }[];
+  freezeOwned: boolean;
+  freezeCost: number;
+  totalStars: number;
+  streakDays: number;
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+async function request<T>(path: string, options: RequestInit = {}, profileId = getSavedProfileId()): Promise<T> {
   const token = getSavedToken();
-  const profileId = getSavedProfileId();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -56,12 +68,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || 'Đã có lỗi xảy ra, vui lòng thử lại.');
+    throw new ApiError(res.status, data.error || 'Đã có lỗi xảy ra, vui lòng thử lại.');
   }
   return data as T;
 }
 
 export const api = {
+  dailyQuests(profileId: number, signal?: AbortSignal) {
+    return request<DailyQuestState>('/api/daily-quests', { signal }, profileId);
+  },
+
+  buyStreakFreeze(profileId: number) {
+    return request<DailyQuestState>('/api/streak-freeze', { method: 'POST', body: '{}' }, profileId);
+  },
+
   register(payload: {
     username: string;
     password: string;

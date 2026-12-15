@@ -25,6 +25,8 @@ const TABLES_IN_FK_ORDER = [
   'users',
   'child_profiles',
   'sessions',
+  'streak_freezes',
+  'learning_events',
   'lesson_progress_v2',
   'activity_logs_v2',
   'parent_rewards',

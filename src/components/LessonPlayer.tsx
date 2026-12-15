@@ -38,7 +38,11 @@ import {
   CoachingBreakdown,
 } from '../utils/tutorHelper';
 
+import { BridgeTenFrame, bridgeOperands } from './BridgeTenFrame';
+import { persistPlayDraft, readPlayDraft, useStageEvents } from '../utils/playSession';
+
 interface LessonPlayerProps {
+  profileId?: number;
   lesson: Lesson;
   avatar?: string;
   accessory?: string;
@@ -53,6 +57,42 @@ interface LessonPlayerProps {
   }>;
 }
 
+interface LessonDraft {
+  stage: 'intro' | 'quiz' | 'summary';
+  currentIdx: number;
+  selectedAnswer: string;
+  inputValue: string;
+  isChecked: boolean;
+  isCorrect: boolean;
+  showHint: boolean;
+  score: number;
+  combo: number;
+  selectedLeft: string | null;
+  matchedLefts: string[];
+  matchMistakes: number;
+  pickedIndices: number[];
+  remainingSeconds: number;
+  scaffoldMode: boolean;
+  scaffoldSelected: string;
+  scaffoldChecked: boolean;
+  scaffoldCorrect: boolean;
+  selfCorrectedBadge: boolean;
+  introStepIdx: number;
+  coachingBreakdown: CoachingBreakdown | null;
+  inMasteryRetry: boolean;
+  masteryQueue: { question: Question; retryCount: number }[];
+  masteryIdx: number;
+  masteryFixedCount: number;
+  startedAt: number;
+  sessionId: string;
+  wrongInSession: Question[];
+  masteryTotal: number;
+  attemptIndex: number;
+  scaffoldUsed: boolean;
+  scaffoldPassed: boolean;
+  questionShownAt: number;
+}
+
 function shuffleStrings(arr: string[]): string[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -64,6 +104,7 @@ function shuffleStrings(arr: string[]): string[] {
 
 export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   lesson,
+  profileId,
   avatar = '🦊',
   accessory = '',
   onExit,
@@ -73,18 +114,18 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   onResolveWrong,
   onFinish,
 }) => {
+  const draftKey = 'bhv-lesson-v1:' + profileId + ':' + lesson.id;
+  const [draft] = useState(() => readPlayDraft<LessonDraft>(draftKey));
   const [exitGuardOpen, setExitGuardOpen] = useState(false);
-  const [stage, setStage] = useState<'intro' | 'quiz' | 'summary'>(
-    lesson.skipIntro ? 'quiz' : 'intro'
-  );
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [selectedAnswer, setSelectedAnswer] = useState('');
-  const [inputValue, setInputValue] = useState('');
-  const [isChecked, setIsChecked] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
-  const [showHint, setShowHint] = useState(false);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
+  const [stage, setStage] = useState<'intro' | 'quiz' | 'summary'>(draft.stage ?? (lesson.skipIntro ? 'quiz' : 'intro'));
+  const [currentIdx, setCurrentIdx] = useState(draft.currentIdx ?? 0);
+  const [selectedAnswer, setSelectedAnswer] = useState(draft.selectedAnswer ?? '');
+  const [inputValue, setInputValue] = useState(draft.inputValue ?? '');
+  const [isChecked, setIsChecked] = useState(draft.isChecked ?? false);
+  const [isCorrect, setIsCorrect] = useState(draft.isCorrect ?? false);
+  const [showHint, setShowHint] = useState(draft.showHint ?? false);
+  const [score, setScore] = useState(draft.score ?? 0);
+  const [combo, setCombo] = useState(draft.combo ?? 0);
   const scoreHud = useRef<HTMLSpanElement>(null);
   const flyingStar = useRef<HTMLSpanElement>(null);
   const [starOrigin, setStarOrigin] = useState<{ x: number; y: number } | null>(null);
@@ -93,16 +134,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [starDelta, setStarDelta] = useState(0);
 
   // Match question state
-  const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
-  const [matchedLefts, setMatchedLefts] = useState<string[]>([]);
+  const [selectedLeft, setSelectedLeft] = useState<string | null>(draft.selectedLeft ?? null);
+  const [matchedLefts, setMatchedLefts] = useState<string[]>(draft.matchedLefts ?? []);
   const [wrongFlash, setWrongFlash] = useState<string | null>(null);
-  const [matchMistakes, setMatchMistakes] = useState(0);
+  const [matchMistakes, setMatchMistakes] = useState(draft.matchMistakes ?? 0);
 
   // Order question state
-  const [pickedIndices, setPickedIndices] = useState<number[]>([]);
+  const [pickedIndices, setPickedIndices] = useState<number[]>(draft.pickedIndices ?? []);
 
   // Exam timer state
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(lesson.timeLimitSeconds || 0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(draft.remainingSeconds ?? (lesson.timeLimitSeconds || 0));
 
   // Audio, Mic Speaking & Scratchpad states
   const [autoRead, setAutoRead] = useState<boolean>(lesson.grade <= 2);
@@ -113,28 +154,28 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [spokenResult, setSpokenResult] = useState<{ text: string; matched: boolean } | null>(null);
   const [micError, setMicError] = useState('');
 
-  const startedAtRef = useRef<number>(Date.now());
+  const startedAtRef = useRef<number>(draft.startedAt ?? (Date.now()));
   const finishedRef = useRef<boolean>(false);
   const scoreRef = useRef<number>(0);
   const checkedAtRef = useRef<number>(0);
 
   // Phase 0 telemetry & scaffold states
-  const sessionIdRef = useRef<string>(`sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
-  const questionShownAtRef = useRef<number>(Date.now());
+  const sessionIdRef = useRef<string>(draft.sessionId ?? (`sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`));
+  const questionShownAtRef = useRef<number>(draft.questionShownAt ?? (Date.now()));
   const firstInteractionAtRef = useRef<number | null>(null);
   const audioPlayedRef = useRef<boolean>(false);
   const audioDurationMsRef = useRef<number>(0);
   const visualInteractionCountRef = useRef<number>(0);
   const answerChangeCountRef = useRef<number>(0);
-  const attemptIndexRef = useRef<number>(0);
-  const scaffoldUsedRef = useRef<boolean>(false);
-  const scaffoldPassedRef = useRef<boolean>(false);
+  const attemptIndexRef = useRef<number>(draft.attemptIndex ?? 0);
+  const scaffoldUsedRef = useRef<boolean>(draft.scaffoldUsed ?? false);
+  const scaffoldPassedRef = useRef<boolean>(draft.scaffoldPassed ?? false);
 
-  const [scaffoldMode, setScaffoldMode] = useState(false);
-  const [scaffoldSelected, setScaffoldSelected] = useState('');
-  const [scaffoldChecked, setScaffoldChecked] = useState(false);
-  const [scaffoldCorrect, setScaffoldCorrect] = useState(false);
-  const [selfCorrectedBadge, setSelfCorrectedBadge] = useState(false);
+  const [scaffoldMode, setScaffoldMode] = useState(draft.scaffoldMode ?? false);
+  const [scaffoldSelected, setScaffoldSelected] = useState(draft.scaffoldSelected ?? '');
+  const [scaffoldChecked, setScaffoldChecked] = useState(draft.scaffoldChecked ?? false);
+  const [scaffoldCorrect, setScaffoldCorrect] = useState(draft.scaffoldCorrect ?? false);
+  const [selfCorrectedBadge, setSelfCorrectedBadge] = useState(draft.selfCorrectedBadge ?? false);
   const [bimFeedback, setBimFeedback] = useState<{
     mood: 'hello' | 'clap' | 'think' | 'encourage';
     line: string;
@@ -142,14 +183,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   // Pedagogical Mastery Loop & Worked Example states
   const quickExample = useMemo(() => buildQuickLearnExample(lesson), [lesson]);
-  const [introStepIdx, setIntroStepIdx] = useState<number>(1);
-  const [coachingBreakdown, setCoachingBreakdown] = useState<CoachingBreakdown | null>(null);
-  const [inMasteryRetry, setInMasteryRetry] = useState<boolean>(false);
-  const [masteryQueue, setMasteryQueue] = useState<{ question: Question; retryCount: number }[]>([]);
-  const [masteryIdx, setMasteryIdx] = useState<number>(0);
-  const [masteryFixedCount, setMasteryFixedCount] = useState<number>(0);
-  const wrongInSessionRef = useRef<Question[]>([]);
-  const masteryTotalRef = useRef<number>(0);
+  const [introStepIdx, setIntroStepIdx] = useState<number>(draft.introStepIdx ?? 1);
+  const [coachingBreakdown, setCoachingBreakdown] = useState<CoachingBreakdown | null>(draft.coachingBreakdown ?? null);
+  const [inMasteryRetry, setInMasteryRetry] = useState<boolean>(draft.inMasteryRetry ?? false);
+  const [masteryQueue, setMasteryQueue] = useState<{ question: Question; retryCount: number }[]>(draft.masteryQueue ?? []);
+  const [masteryIdx, setMasteryIdx] = useState<number>(draft.masteryIdx ?? 0);
+  const [masteryFixedCount, setMasteryFixedCount] = useState<number>(draft.masteryFixedCount ?? 0);
+  const wrongInSessionRef = useRef<Question[]>(draft.wrongInSession ?? []);
+  const masteryTotalRef = useRef<number>(draft.masteryTotal ?? 0);
   const coachingPanelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -165,6 +206,26 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const currentQ = inMasteryRetry ? masteryQueue[masteryIdx]?.question : lesson.questions[currentIdx];
   const activeTotalCount = inMasteryRetry ? masteryQueue.length : lesson.questions.length;
   const activeDisplayIdx = inMasteryRetry ? masteryIdx : currentIdx;
+
+  const emitStageEvent = useStageEvents(profileId, lesson.id, sessionIdRef.current, activeDisplayIdx, stage === 'summary' || saving, draftKey);
+  const bridge = currentQ && lesson.subject === 'math' && !currentQ.interactiveTenFrame ? bridgeOperands(currentQ) : null;
+  useEffect(() => {
+    persistPlayDraft(draftKey, stage === 'summary' ? null : {
+      stage, currentIdx, selectedAnswer, inputValue, isChecked,
+      isCorrect, showHint, score, combo, selectedLeft,
+      matchedLefts, matchMistakes, pickedIndices, remainingSeconds, scaffoldMode,
+      scaffoldSelected, scaffoldChecked, scaffoldCorrect, selfCorrectedBadge, introStepIdx,
+      coachingBreakdown, inMasteryRetry, masteryQueue, masteryIdx, masteryFixedCount,
+      startedAt: startedAtRef.current,
+      sessionId: sessionIdRef.current,
+      wrongInSession: wrongInSessionRef.current,
+      masteryTotal: masteryTotalRef.current,
+      attemptIndex: attemptIndexRef.current,
+      scaffoldUsed: scaffoldUsedRef.current,
+      scaffoldPassed: scaffoldPassedRef.current,
+      questionShownAt: questionShownAtRef.current,
+    } satisfies LessonDraft);
+  });
 
   useEffect(() => {
     scoreRef.current = score;
@@ -193,34 +254,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setStarOrigin({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
     setCombo((count) => count + 1);
   }
-
-  // Reset when lesson changes (e.g. Replay new dynamic math)
-  useEffect(() => {
-    setStage(lesson.skipIntro ? 'quiz' : 'intro');
-    startedAtRef.current = Date.now();
-    setCurrentIdx(0);
-    setScore(0);
-    setCombo(0);
-    setStarOrigin(null);
-    setSelectedAnswer('');
-    setInputValue('');
-    setIsChecked(false);
-    setShowHint(false);
-    setSelectedLeft(null);
-    setMatchedLefts([]);
-    setMatchMistakes(0);
-    setPickedIndices([]);
-    setRemainingSeconds(lesson.timeLimitSeconds || 0);
-    setIntroStepIdx(1);
-    setCoachingBreakdown(null);
-    setInMasteryRetry(false);
-    setMasteryQueue([]);
-    setMasteryIdx(0);
-    setMasteryFixedCount(0);
-    wrongInSessionRef.current = [];
-    masteryTotalRef.current = 0;
-    finishedRef.current = false;
-  }, [lesson.id, lesson.timeLimitSeconds]);
 
   useEffect(() => {
     return () => {
@@ -552,6 +585,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       inputMethod: currentQ.type === 'input' ? 'keyboard' : 'tap',
     });
 
+    if (!ok) emitStageEvent('question_wrong');
+    else if (inMasteryRetry || scaffoldUsedRef.current) emitStageEvent('retry_pass');
     setIsCorrect(ok);
     checkedAtRef.current = Date.now();
     setIsChecked(true);
@@ -637,6 +672,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
       if (nextMatched.length === currentQ.pairs.length) {
         const cleanPass = matchMistakes <= 2;
+        if (inMasteryRetry && cleanPass) emitStageEvent('retry_pass');
         setIsCorrect(cleanPass);
         checkedAtRef.current = Date.now();
         setIsChecked(true);
@@ -666,6 +702,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       }
     } else {
       playGentleBoong();
+      emitStageEvent('question_wrong');
       setMatchMistakes((m) => m + 1);
       setWrongFlash(rightVal);
       window.setTimeout(() => setWrongFlash(null), 500);
@@ -1165,6 +1202,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             )}
 
             {/* Visual Math & Spelling Aids (Vertical Math, Ten-Frame, Geometry, Fractions, Spelling) */}
+            {bridge && !scaffoldMode && !isChecked && (
+              <BridgeTenFrame key={currentQ.id} {...bridge} onInteract={() => markInteraction(true)} />
+            )}
             {currentQ.interactiveTenFrame && !scaffoldMode && (
               <InteractiveTenFrame
                 config={currentQ.interactiveTenFrame}
@@ -1184,7 +1224,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
             <MathVisualAid
               verticalMath={currentQ.verticalMath}
-              tenFrame={currentQ.tenFrame}
+              tenFrame={bridge ? undefined : currentQ.tenFrame}
               rectVisual={currentQ.rectVisual}
               fractionVisual={currentQ.fractionVisual}
               spelling={currentQ.spelling}

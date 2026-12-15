@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import dns from 'node:dns';
+import { advanceStreak, dailyState, freezeCost } from './daily.mjs';
+import { serveSpeech } from './tts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +16,7 @@ import {
   verifyPassword,
   createSessionToken,
   getTodayStr,
-  getYesterdayStr,
+  studyDayBounds,
   ensureDefaultRewards,
 } from './db.mjs';
 import {
@@ -103,63 +105,7 @@ app.get('/api/health', async (_req, res) => {
   res.json({ ok: true, dbDriver });
 });
 
-const ttsCache = new Map();
-const TTS_CACHE_MAX = 200;
-
-async function fetchTtsWithRetry(ttsUrl) {
-  let lastErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const upstream = await fetch(ttsUrl, {
-        signal: controller.signal,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36',
-        },
-      });
-      clearTimeout(timer);
-      if (upstream.ok) {
-        return Buffer.from(await upstream.arrayBuffer());
-      }
-      lastErr = new Error(`TTS upstream HTTP ${upstream.status}`);
-    } catch (err) {
-      clearTimeout(timer);
-      lastErr = err;
-    }
-  }
-  throw lastErr || new Error('TTS upstream unavailable');
-}
-
-// Natural Text-to-Speech proxy (Vietnamese & English) so audio works reliably on every PC/Tablet/Phone
-app.get('/api/tts', async (req, res) => {
-  try {
-    const rawText = String(req.query.q || '').trim().slice(0, 220);
-    const lang = String(req.query.lang || 'vi').startsWith('en') ? 'en' : 'vi';
-    if (!rawText) {
-      return res.status(400).json({ error: 'Missing text' });
-    }
-
-    const cacheKey = `${lang}:${rawText}`;
-    let buf = ttsCache.get(cacheKey);
-    if (!buf) {
-      const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(rawText)}`;
-      buf = await fetchTtsWithRetry(ttsUrl);
-      if (ttsCache.size >= TTS_CACHE_MAX) {
-        const oldestKey = ttsCache.keys().next().value;
-        if (oldestKey !== undefined) ttsCache.delete(oldestKey);
-      }
-      ttsCache.set(cacheKey, buf);
-    }
-
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.send(buf);
-  } catch (err) {
-    console.error('TTS error:', err);
-    res.status(502).json({ error: 'TTS failed' });
-  }
-});
+app.get('/api/tts', serveSpeech);
 
 function respond(status, body) {
   return { status, body };
@@ -183,6 +129,41 @@ function writeRoute(handler, onError) {
     }
   };
 }
+
+app.get('/api/daily-quests', authMiddleware, async (req, res) => {
+  const { active } = await resolveActiveProfile(db, req);
+  res.set('Cache-Control', 'no-store').json(await dailyState(db, active));
+});
+
+app.post('/api/streak-freeze', authMiddleware, writeRoute(async (db, req) => {
+  const { active } = await resolveActiveProfile(db, req);
+  const owned = await db.queryOne('SELECT 1 FROM streak_freezes WHERE profile_id = ?', active.id);
+  if (!owned) {
+    const paid = await db.execute('UPDATE child_profiles SET total_stars = total_stars - ? WHERE id = ? AND total_stars >= ?', freezeCost, active.id, freezeCost);
+    if (!paid) return respond(409, { error: 'Ví chưa đủ sao để đóng băng chuỗi.' });
+    await db.execute('INSERT INTO streak_freezes (profile_id, bought_on) VALUES (?, ?)', active.id, getTodayStr());
+    active.total_stars -= freezeCost;
+  }
+  return respond(200, await dailyState(db, active));
+}));
+
+const learningEventTypes = new Set(['stage_start', 'stage_abandon', 'question_wrong', 'retry_pass']);
+app.post('/api/telemetry', authMiddleware, writeRoute(async (db, req) => {
+  const { eventId, type, stageId, sessionId, questionIndex = null } = req.body || {};
+  const validId = value => typeof value === 'string' && value.length > 0 && value.length <= 200;
+  if (!learningEventTypes.has(type) || ![eventId, stageId, sessionId].every(validId) ||
+      (questionIndex !== null && (!Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex > 10000))) {
+    return respond(400, { error: 'Sự kiện học tập không hợp lệ.' });
+  }
+  const { active } = await resolveActiveProfile(db, req);
+  if (req.headers['x-profile-id'] && active.id !== Number(req.headers['x-profile-id'])) {
+    return respond(404, { error: 'Không tìm thấy hồ sơ.' });
+  }
+  await db.execute(`INSERT INTO learning_events (profile_id, event_id, event_type, session_id, stage_id, question_index, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, event_id) DO NOTHING`,
+    active.id, eventId, type, sessionId, stageId, questionIndex, new Date().toISOString());
+  return respond(200, { ok: true });
+}));
 
 app.post('/api/auth/register', writeRoute(async (db, req) => {
   const { username, password, childName, grade = 1, avatar = '🐼', parentPin = '1234' } = req.body || {};
@@ -259,7 +240,7 @@ app.get('/api/auth/me', authMiddleware, async (req, res) => {
   const progressRows = await db.queryAll('SELECT * FROM lesson_progress_v2 WHERE profile_id = ?', active.id);
 
   const today = getTodayStr();
-  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND stars_earned >= 1 AND substr(studied_at, 1, 10) = ?`, active.id, today);
+  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND stars_earned >= 1 AND studied_at >= ? AND studied_at < ?`, active.id, ...studyDayBounds(today));
 
   const treasureRows = await db.queryAll('SELECT treasure_key FROM treasure_claims WHERE profile_id = ?', active.id);
 
@@ -573,16 +554,9 @@ app.post('/api/progress/complete', authMiddleware, writeRoute(async (db, req) =>
     nowIso
   );
 
-  const today = getTodayStr();
-  const yesterday = getYesterdayStr();
-  let nextStreak = active.streak_days || 0;
-  if (active.last_study_date === today) {
-    nextStreak = Math.max(1, nextStreak);
-  } else if (active.last_study_date === yesterday) {
-    nextStreak = nextStreak + 1;
-  } else {
-    nextStreak = 1;
-  }
+  const now = Date.parse(nowIso);
+  const today = getTodayStr(now);
+  const nextStreak = await advanceStreak(db, active, now);
 
   const nextTotalStars = (active.total_stars || 0) + starDelta;
   await db.execute(`UPDATE child_profiles SET total_stars = ?, streak_days = ?, last_study_date = ? WHERE id = ?`, nextTotalStars, nextStreak, today, active.id);
@@ -590,7 +564,7 @@ app.post('/api/progress/complete', authMiddleware, writeRoute(async (db, req) =>
   const profiles = await getUserProfiles(db, req.user.id);
   const updatedActive = profiles.find((p) => p.id === active.id) || profiles[0];
   const progressRows = await db.queryAll('SELECT * FROM lesson_progress_v2 WHERE profile_id = ?', active.id);
-  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND stars_earned >= 1 AND substr(studied_at, 1, 10) = ?`, active.id, today);
+  const todayCountRow = await db.queryOne(`SELECT CAST(COUNT(*) AS INTEGER) AS cnt FROM activity_logs_v2 WHERE profile_id = ? AND stars_earned >= 1 AND studied_at >= ? AND studied_at < ?`, active.id, ...studyDayBounds(today));
 
   return respond(200, {
     starsEarned,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { api, saveToken } from '../api';
-import { AVATAR_CHOICES, GRADE_LABELS } from '../data/curriculum';
+import { AVATAR_CHOICES, GRADE_LABELS } from '../data/subjectMeta';
 import { Grade, UserProfile } from '../types';
 
 interface AuthScreenProps {

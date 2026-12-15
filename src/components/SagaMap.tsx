@@ -1,3 +1,4 @@
+import { isTrainStage } from '../utils/stageGame';
 import { useEffect, useMemo, useRef } from 'react';
 import { Grade, LessonProgress, SubjectId } from '../types';
 import { SUBJECTS } from '../data/curriculum';
@@ -393,7 +394,7 @@ export function SagaMap({
             s.activity === 'chest'
               ? '🎁'
               : s.activity === 'bubble'
-              ? '🎈'
+              ? (isTrainStage(s.number) ? '🚂' : '🎈')
               : isBoss
               ? '🏰'
               : null;
