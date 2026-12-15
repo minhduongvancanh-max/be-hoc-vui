@@ -221,70 +221,200 @@
   cursor: pointer;
 }
 
-/* Biome Section */
-.mc-biome {
-  position: relative;
-  width: 100%;
-  min-height: 540px;
-  overflow: hidden;
-  border-bottom: 5px solid #2d1b0c;
+/* Compact Journey Ribbon (non-splitting status strip) */
+.mc-journey-ribbon {
+  position: sticky;
+  top: 52px;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  background: rgba(36, 22, 10, 0.84);
+  backdrop-filter: blur(4px);
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 900;
+  border-bottom: 1.5px solid rgba(254, 240, 138, 0.2);
 }
 
-.mc-biome-bg {
+.mc-journey-tier-pill {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+  font-size: 10.5px;
+}
+
+/* Slim Right-Edge Biome Scrubber (scrolls smoothly inside the SAME canvas) */
+.mc-biome-rail {
+  position: fixed;
+  right: max(6px, calc(50% - 210px));
+  top: 52%;
+  transform: translateY(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 3px;
+  border-radius: 9999px;
+  background: rgba(28, 18, 9, 0.52);
+  backdrop-filter: blur(4px);
+  border: 1.5px solid rgba(254, 240, 138, 0.28);
+}
+
+.mc-rail-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background: rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.mc-rail-dot-active {
+  background: #facc15;
+  border-color: #ffffff;
+  transform: scale(1.18);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.8);
+}
+
+/* ONE CONTINUOUS FULL-BLEED WORLD CANVAS (Ải 1 → 100 seamless scroll) */
+.mc-world-canvas {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #1f3320;
+}
+
+.mc-terrain-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mc-terrain-blend-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 11%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 11%, #000 100%);
+}
+
+.mc-terrain-blend-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 89%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 89%, transparent 100%);
+}
+
+.mc-terrain-blend-top.mc-terrain-blend-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.mc-terrain-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  pointer-events: none;
 }
 
-.mc-biome-scrim {
+.mc-terrain-tint {
   position: absolute;
   inset: 0;
+}
+
+.mc-world-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   background: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0.08) 0%,
-    rgba(255, 255, 255, 0.14) 50%,
-    rgba(0, 0, 0, 0.08) 100%
+    rgba(0, 0, 0, 0.12) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(0, 0, 0, 0.14) 100%
   );
   pointer-events: none;
 }
 
-.mc-biome-sign {
-  position: relative;
-  z-index: 5;
-  margin: 12px auto 4px;
-  width: fit-content;
-  max-width: 90%;
-  padding: 6px 16px;
-  border: 3px solid #3c210b;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #b87e48 0%, #8c5829 100%);
-  color: #fffbeb;
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 0 #3c210b;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 232, 189, 0.45),
-    0 4px 0 #3c210b,
-    0 8px 14px rgba(0, 0, 0, 0.35);
-}
-
-.mc-biome-stage-canvas {
-  position: relative;
-  z-index: 4;
-  width: 100%;
-  height: 480px;
-}
-
-.mc-path-svg {
+.mc-continuous-path {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 3;
   pointer-events: none;
+}
+
+/* Wooden Voxel Bridge crossing seamlessly between biomes ON the road */
+.mc-road-bridge {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(60, 33, 11, 0.55);
+  pointer-events: none;
+}
+
+.mc-bridge-plank {
+  display: block;
+  width: 58px;
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #c89159 0%, #8c5829 100%);
+  border: 1.5px solid #3c210b;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Floating Wooden Signpost along the road (no boxed chapter frame) */
+.mc-zone-signpost {
+  position: absolute;
+  left: 12px;
+  z-index: 5;
+  padding: 4px 11px;
+  border: 2.5px solid #3c210b;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(184, 126, 72, 0.94) 0%, rgba(124, 77, 37, 0.94) 100%);
+  color: #fffbeb;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-shadow: 0 1.5px 0 #3c210b;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 232, 189, 0.45),
+    0 3px 0 #3c210b,
+    0 6px 12px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+/* Corner stage number badge on icon nodes (🎈 2, 🎁 4, 🏰 25) */
+.mc-node-corner-num {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2.5px solid #3c210b;
+  color: #3c210b;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 /* Individual 3D Voxel Stage Node */
@@ -386,9 +516,9 @@
 }
 
 .mc-node-label {
-  margin-top: 14px;
-  max-width: 136px;
-  padding: 3px 8px;
+  margin-top: 10px;
+  max-width: 168px;
+  padding: 3px 9px;
   border-radius: 6px;
   border: 2px solid #3c210b;
   background: rgba(255, 249, 235, 0.96);
@@ -397,6 +527,9 @@
   font-weight: 900;
   text-align: center;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 3px 0 rgba(60, 33, 11, 0.65);
 }
 

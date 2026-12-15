@@ -6,7 +6,19 @@ const subjects: SubjectId[] = ['math', 'vietnamese', 'english'];
 
 let totalStages = 0;
 let totalQuestions = 0;
-let errors: string[] = [];
+let arithmeticVerified = 0;
+const errors: string[] = [];
+
+function evalSimpleExpr(raw: string): number | null {
+  const expr = raw.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.').trim();
+  if (!/^[\d.\s+\-*/()]+$/.test(expr)) return null;
+  try {
+    const val = Function(`"use strict"; return (${expr});`)();
+    return typeof val === 'number' && Number.isFinite(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
 
 for (const g of grades) {
   for (const s of subjects) {
@@ -45,12 +57,69 @@ for (const g of grades) {
             }
           }
         }
+
+        // Grade ceiling checks for Math
+        if (s === 'math') {
+          const promptLower = q.prompt.toLowerCase();
+          if (g <= 2 && (promptLower.includes('phân số') || promptLower.includes('thập phân') || promptLower.includes('thể tích') || promptLower.includes('vận tốc'))) {
+            errors.push(`G${g} math S${st.number} ${q.id}: exceeds grade ceiling (${q.prompt})`);
+          }
+          if (g <= 3 && (promptLower.includes('thập phân') || promptLower.includes('thể tích') || promptLower.includes('vận tốc'))) {
+            errors.push(`G${g} math S${st.number} ${q.id}: exceeds grade ceiling (${q.prompt})`);
+          }
+
+          // Arithmetic verification for direct equation prompts: "A op B = ?"
+          const eqMatch = q.prompt.match(/(\(?[\d.,]+(?:\s*[+\-×÷−:]\s*\(?[\d.,]+\)?)+\)?)\s*=\s*\?/);
+          if (eqMatch && !q.prompt.includes('□') && !q.prompt.includes('___') && !q.prompt.includes('x')) {
+            const expected = evalSimpleExpr(eqMatch[1].replace(/:/g, '/'));
+            const actual = Number(String(q.correctAnswer).replace(',', '.'));
+            if (expected !== null && Number.isFinite(actual)) {
+              arithmeticVerified++;
+              if (Math.abs(expected - actual) > 0.01) {
+                errors.push(`G${g} math S${st.number} ${q.id}: arithmetic mismatch "${eqMatch[1]}" expected=${expected} actual=${actual}`);
+              }
+            }
+          }
+
+          // Arithmetic verification for missing-number equations: "a + □ = c" or "□ − b = c"
+          const boxMatch = q.prompt.match(/([\d.,]+|□)\s*([+\-×÷−:])\s*([\d.,]+|□)\s*=\s*([\d.,]+)/);
+          if (boxMatch && (boxMatch[1] === '□' || boxMatch[3] === '□')) {
+            const ans = Number(String(q.correctAnswer).replace(',', '.'));
+            if (Number.isFinite(ans)) {
+              const lhsExpr = `${boxMatch[1] === '□' ? ans : boxMatch[1]} ${boxMatch[2].replace(':', '/')} ${boxMatch[3] === '□' ? ans : boxMatch[3]}`;
+              const lhsVal = evalSimpleExpr(lhsExpr);
+              const rhsVal = Number(boxMatch[4].replace(',', '.'));
+              if (lhsVal !== null && Number.isFinite(rhsVal)) {
+                arithmeticVerified++;
+                if (Math.abs(lhsVal - rhsVal) > 0.01) {
+                  errors.push(`G${g} math S${st.number} ${q.id}: missing-number mismatch "${q.prompt}" with ans=${ans} -> lhs=${lhsVal} rhs=${rhsVal}`);
+                }
+              }
+            }
+          }
+
+          // Arithmetic verification for comparison prompts: "So sánh: A ___ B"
+          const cmpMatch = q.prompt.match(/So sánh:\s*([\d.,+\-×÷−()\s]+)\s+___\s+([\d.,+\-×÷−()\s]+)/);
+          if (cmpMatch) {
+            const left = evalSimpleExpr(cmpMatch[1]);
+            const right = evalSimpleExpr(cmpMatch[2]);
+            if (left !== null && right !== null) {
+              arithmeticVerified++;
+              const expectedSign = left > right ? '>' : left < right ? '<' : '=';
+              if (q.correctAnswer.trim() !== expectedSign) {
+                errors.push(`G${g} math S${st.number} ${q.id}: comparison mismatch "${cmpMatch[1]}" vs "${cmpMatch[2]}" expected=${expectedSign} actual=${q.correctAnswer}`);
+              }
+            }
+          }
+        }
       }
     }
   }
 }
 
-console.log(`VALIDATOR SUMMARY: ${totalStages} stages, ${totalQuestions} questions checked, ${errors.length} errors.`);
+console.log(
+  `VALIDATOR SUMMARY: ${totalStages} stages, ${totalQuestions} questions checked, ${arithmeticVerified} arithmetic/comparison equations verified, ${errors.length} errors.`
+);
 if (errors.length > 0) {
   console.error(errors.slice(0, 20).join('\n'));
   throw new Error(`Validator failed with ${errors.length} errors`);
