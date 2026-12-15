@@ -227,15 +227,15 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       </div>
 
       {phase === 'playing' && currentRound ? (
-        <div className="relative rounded-[2.25rem] border-4 border-white shadow-xl overflow-hidden bg-gradient-to-b from-sky-300 via-sky-200 to-indigo-100 p-5 sm:p-6 min-h-[490px] flex flex-col justify-between">
-          {/* Decorative clouds */}
+        <div className="relative rounded-2xl border-4 border-[#4a2c12] shadow-[0_6px_0_#3c210b] overflow-hidden bg-gradient-to-b from-[#6fd1ff]/95 via-[#a6e3ff]/90 to-[#dff5d5]/95 p-5 sm:p-6 min-h-[490px] flex flex-col justify-between">
+          {/* Decorative voxel clouds */}
           <div className="pointer-events-none absolute top-16 left-4 text-3xl opacity-50 animate-cloud">☁️</div>
           <div className="pointer-events-none absolute top-28 right-6 text-3xl opacity-50 animate-cloud-slow">☁️</div>
 
-          {/* Question Cloud Banner */}
-          <div className="relative z-10 bg-white/95 backdrop-blur-md rounded-3xl border-2 border-white shadow-md p-4 text-center space-y-1.5">
+          {/* Question Wooden Plank Banner */}
+          <div className="relative z-10 bg-[#fffaf0] rounded-xl border-[3px] border-[#6b4423] shadow-[0_4px_0_#4a2c12] p-4 text-center space-y-1.5">
             <div className="flex items-center justify-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-pink-100 text-pink-700 text-[11px] font-black">
+              <span className="px-2.5 py-0.5 rounded-md bg-[#fde68a] border-2 border-[#78350f] text-[#451a03] text-[11px] font-black">
                 🎈 Bắn Bóng Kiến Thức · Lớp {grade}
               </span>
               {combo >= 2 && (

@@ -64,12 +64,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
     <div className="mc-shell min-h-dvh flex items-center justify-center sm:p-4">
       {/* Mobile / Tablet Portrait Minecraft Voxel Splash Frame (Candy Crush Saga layout × Minecraft 3D) */}
       <div className="mc-frame relative w-full sm:max-w-[460px] md:max-w-[520px] min-h-dvh sm:min-h-[760px] sm:max-h-[860px] sm:rounded-[2rem] sm:border-[6px] overflow-hidden flex flex-col justify-between bg-[#38BDF8]">
-        {/* Full-bleed Voxel World Background */}
+        {/* Full-bleed 3D Minecraft Voxel World Background */}
         <img
-          src="/images/mc-splash.svg"
+          src="/images/mc-map-grass.jpg"
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(56,189,248,0.62) 0%, rgba(56,189,248,0.18) 38%, rgba(20,38,14,0.15) 75%, rgba(20,38,14,0.48) 100%)',
+          }}
         />
 
         {/* Hanging Wooden/Stone 3D Game Sign (like Reference #1) */}
