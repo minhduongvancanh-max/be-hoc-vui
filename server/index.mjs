@@ -1,8 +1,12 @@
 import express from 'express';
 import cors from 'cors';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Avoid Node happy-eyeballs IPv6 ETIMEDOUT on cloud hosts (e.g. Render -> Google TTS)
+dns.setDefaultResultOrder('ipv4first');
 import {
   db,
   dbDriver,
@@ -99,6 +103,34 @@ app.get('/api/health', async (_req, res) => {
   res.json({ ok: true, dbDriver });
 });
 
+const ttsCache = new Map();
+const TTS_CACHE_MAX = 200;
+
+async function fetchTtsWithRetry(ttsUrl) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const upstream = await fetch(ttsUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36',
+        },
+      });
+      clearTimeout(timer);
+      if (upstream.ok) {
+        return Buffer.from(await upstream.arrayBuffer());
+      }
+      lastErr = new Error(`TTS upstream HTTP ${upstream.status}`);
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('TTS upstream unavailable');
+}
+
 // Natural Text-to-Speech proxy (Vietnamese & English) so audio works reliably on every PC/Tablet/Phone
 app.get('/api/tts', async (req, res) => {
   try {
@@ -108,18 +140,18 @@ app.get('/api/tts', async (req, res) => {
       return res.status(400).json({ error: 'Missing text' });
     }
 
-    const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(rawText)}`;
-    const upstream = await fetch(ttsUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36',
-      },
-    });
-
-    if (!upstream.ok) {
-      return res.status(502).json({ error: 'TTS upstream unavailable' });
+    const cacheKey = `${lang}:${rawText}`;
+    let buf = ttsCache.get(cacheKey);
+    if (!buf) {
+      const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(rawText)}`;
+      buf = await fetchTtsWithRetry(ttsUrl);
+      if (ttsCache.size >= TTS_CACHE_MAX) {
+        const oldestKey = ttsCache.keys().next().value;
+        if (oldestKey !== undefined) ttsCache.delete(oldestKey);
+      }
+      ttsCache.set(cacheKey, buf);
     }
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(buf);
