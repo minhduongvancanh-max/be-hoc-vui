@@ -149,7 +149,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       playWrongSound();
       setCombo(0);
       setWrongOpt(opt);
-      window.setTimeout(() => setWrongOpt(null), 400);
+      window.setTimeout(() => setWrongOpt(null), 1200);
       if (!isRelaxedMode) {
         const nextHearts = hearts - 1;
         setHearts(nextHearts);
@@ -281,7 +281,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
                     isPopped
                       ? 'scale-125 opacity-0 duration-300'
                       : isWrong
-                      ? 'animate-shake brightness-90'
+                      ? 'ring-4 ring-sky-200'
                       : 'animate-float'
                   }`}
                 >
@@ -294,7 +294,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
           </div>
 
           <p className="relative z-10 text-center text-xs font-extrabold text-sky-900/75">
-            {isRelaxedMode
+            {wrongOpt ? 'Bim cùng em đọc lại câu hỏi nhé!' : isRelaxedMode
               ? 'Chạm từ tốn vào quả bóng mang đáp án đúng — sai vẫn được thử lại thoải mái!'
               : 'Chạm thật nhanh vào quả bóng mang đáp án đúng trước khi hết giờ!'}
           </p>

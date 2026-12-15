@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,15 +12,16 @@ import {
   Sparkles,
   Star,
   Volume2,
-  XCircle,
 } from 'lucide-react';
 import { Lesson, Question } from '../types';
+import './LessonWorld.css';
 import { SUBJECTS } from '../data/curriculum';
-import { playCorrectSound, playGentleBoong, playSuccessFanfare, playWrongSound, unlockAudio } from '../utils/sound';
+import { playCorrectSound, playGentleBoong, playSuccessFanfare, unlockAudio } from '../utils/sound';
 import { speakText, stopSpeaking, unlockSpeechAudio } from '../utils/speech';
 import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
+import { BimGiftChest } from './BimGifts';
 import { LuckyWheel } from './LuckyWheel';
 import {
   BimMascot,
@@ -75,8 +76,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [showHint, setShowHint] = useState(false);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
-  const [scoreFlyKey, setScoreFlyKey] = useState(0);
-  const [shakeWrongKey, setShakeWrongKey] = useState(0);
+  const scoreHud = useRef<HTMLSpanElement>(null);
+  const flyingStar = useRef<HTMLSpanElement>(null);
+  const [starOrigin, setStarOrigin] = useState<{ x: number; y: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
   const [starDelta, setStarDelta] = useState(0);
@@ -135,12 +137,38 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     scoreRef.current = score;
   }, [score]);
 
+  useLayoutEffect(() => {
+    const star = flyingStar.current;
+    const hud = scoreHud.current;
+    if (!starOrigin || !star || !hud || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = star.getBoundingClientRect();
+    const dx = starOrigin.x - target.left - target.width / 2;
+    const dy = starOrigin.y - target.top - target.height / 2;
+    const flight = star.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(.75)`, opacity: 1 },
+      { transform: `translate(${dx * .45}px, ${dy * .4 - 24}px) scale(1.15)`, opacity: 1, offset: .5 },
+      { transform: 'translate(0, 0) scale(.65)', opacity: .1 },
+    ], { duration: 520, easing: 'ease-in-out' });
+    const bounce = hud.animate([
+      { transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' },
+    ], { duration: 250, delay: 480 });
+    return () => { flight.cancel(); bounce.cancel(); };
+  }, [starOrigin]);
+
+  function celebrateAnswer(source: HTMLElement) {
+    const rect = source.getBoundingClientRect();
+    setStarOrigin({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    setCombo((count) => count + 1);
+  }
+
   // Reset when lesson changes (e.g. Replay new dynamic math)
   useEffect(() => {
     setStage(lesson.skipIntro ? 'quiz' : 'intro');
     startedAtRef.current = Date.now();
     setCurrentIdx(0);
     setScore(0);
+    setCombo(0);
+    setStarOrigin(null);
     setSelectedAnswer('');
     setInputValue('');
     setIsChecked(false);
@@ -279,6 +307,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   }
 
   function resetQuestionState() {
+    setStarOrigin(null);
     setSelectedAnswer('');
     setInputValue('');
     setIsChecked(false);
@@ -377,7 +406,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         line: 'Đúng rồi! Giờ quay lại chinh phục câu chính nào!',
       });
     } else {
-      playWrongSound();
+      playGentleBoong();
       setBimFeedback({
         mood: 'encourage',
         line: currentQ.scaffoldQuestion.hint,
@@ -399,7 +428,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     });
   }
 
-  function checkAnswer(chosen?: string) {
+  function checkAnswer(source: HTMLElement, chosen?: string) {
     if (isChecked) return;
     markInteraction(false);
     let answerToCheck = '';
@@ -477,8 +506,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setIsChecked(true);
     if (ok) {
       setScore((s) => s + 1);
-      setCombo((c) => c + 1);
-      setScoreFlyKey((k) => k + 1);
+      celebrateAnswer(source);
       playCorrectSound();
       if (scaffoldUsedRef.current) {
         setSelfCorrectedBadge(true);
@@ -494,13 +522,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           line,
         });
         if (autoRead) speak(line, 'vi-VN');
+      } else {
+        setBimFeedback({ mood: 'clap', line: 'Đúng rồi! Bim vỗ tay cho bạn!' });
       }
       if (lesson.isReview && onResolveWrong) {
         onResolveWrong(currentQ.id);
       }
     } else {
       setCombo(0);
-      setShakeWrongKey((k) => k + 1);
       if (currentQ.scaffoldQuestion && !scaffoldUsedRef.current) {
         playGentleBoong();
         scaffoldUsedRef.current = true;
@@ -510,12 +539,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         setScaffoldCorrect(false);
         setBimFeedback({ mood: 'encourage', line: BIM_LINES.scaffoldStart });
         if (autoRead) speak(BIM_LINES.scaffoldStart, 'vi-VN');
-      } else if (currentQ.skillId) {
+      } else {
         playGentleBoong();
         setBimFeedback({ mood: 'encourage', line: BIM_LINES.wrongGentle });
-        if (autoRead) speak(BIM_LINES.wrongGentle, 'vi-VN');
-      } else {
-        playWrongSound();
+        if (autoRead && currentQ.skillId) speak(BIM_LINES.wrongGentle, 'vi-VN');
       }
       if (!lesson.isReview && onWrongAnswer) {
         onWrongAnswer(currentQ);
@@ -523,7 +550,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     }
   }
 
-  function handleMatchRightClick(rightVal: string) {
+  function handleMatchRightClick(rightVal: string, source: HTMLElement) {
     if (isChecked || !selectedLeft || !currentQ.pairs) return;
     const pair = currentQ.pairs.find((p) => p.left === selectedLeft);
     if (!pair) return;
@@ -540,10 +567,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         setIsChecked(true);
         if (cleanPass) {
           setScore((s) => s + 1);
+          celebrateAnswer(source);
+          setBimFeedback({ mood: 'clap', line: 'Bạn đã ghép đủ các cặp rồi!' });
+        } else {
+          setCombo(0);
         }
       }
     } else {
-      playWrongSound();
+      playGentleBoong();
       setMatchMistakes((m) => m + 1);
       setWrongFlash(rightVal);
       window.setTimeout(() => setWrongFlash(null), 500);
@@ -591,7 +622,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const scoreOutOf10 = Math.round((score / Math.max(1, lesson.questions.length)) * 100) / 10;
 
   return (
-    <div className="max-w-3xl mx-auto animate-pop">
+    <div className="lesson-world max-w-3xl mx-auto animate-pop" data-subject={lesson.subject}>
       {/* Top minimal bar */}
       <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
         <button
@@ -637,7 +668,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           isSpeaking={isSpeaking}
         />
       ) : stage === 'intro' && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
+        <div className="lesson-surface rounded-3xl border shadow-xs p-6 sm:p-8 space-y-6">
           <div className="flex items-start gap-4">
             <img
               src={subjectMeta.image}
@@ -710,20 +741,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       {/* STAGE 2: QUIZ */}
       {stage === 'quiz' && currentQ && (
         <div
-          key={`qcard-${shakeWrongKey}`}
-          className={`relative bg-white rounded-[2rem] border-2 border-slate-200/80 shadow-md p-4 sm:p-7 space-y-4 sm:space-y-5 ${
-            shakeWrongKey > 0 && isChecked && !isCorrect ? 'animate-shake' : ''
-          }`}
+          className={`lesson-surface relative rounded-[2rem] border-2 shadow-md p-4 sm:p-7 space-y-4 sm:space-y-5 ${isChecked && !isCorrect ? 'lesson-guidance' : ''}`}
         >
-          {/* Floating +1 Star Celebration */}
-          {scoreFlyKey > 0 && isChecked && isCorrect && (
-            <div
-              key={`fly-${scoreFlyKey}`}
-              className="pointer-events-none absolute top-6 right-8 z-30 px-4 py-1.5 rounded-full bg-amber-400 text-white font-black text-base shadow-md animate-score-fly"
-            >
-              +1 ⭐ Tuyệt vời!
-            </div>
-          )}
           {/* Progress header */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm font-bold text-slate-500">
@@ -732,11 +751,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               </span>
               <div className="flex items-center gap-2.5">
                 {combo >= 2 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-black animate-pop">
-                    🔥 Combo {combo} câu đúng!
+                  <span className="lesson-combo" data-milestone={combo === 3 || combo === 5}>
+                    {combo === 5 ? '🌟' : '🔥'} Combo ×{combo}
                   </span>
                 )}
-                <span className="text-amber-600">Đúng: {score} câu</span>
+                <span ref={scoreHud} className="lesson-score" aria-label={`${score} câu đúng`}>
+                  <span aria-hidden="true">★</span> {score} câu đúng
+                  <span ref={flyingStar} className="lesson-flying-star" aria-hidden="true">★</span>
+                </span>
               </div>
             </div>
             {/* Animated Character Progress Track running to Trophy */}
@@ -958,7 +980,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     let st = 'bg-white border-2 border-amber-200 hover:border-teal-400 text-slate-800';
                     if (scaffoldChecked) {
                       if (isRight) st = 'bg-emerald-50 border-2 border-emerald-500 text-emerald-900';
-                      else if (isPicked) st = 'bg-rose-50 border-2 border-rose-400 text-rose-800';
+                      else if (isPicked) st = 'bg-amber-50 border-2 border-amber-400 text-amber-950';
                     }
                     return (
                       <button
@@ -1021,7 +1043,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     cardStyle =
                       'bg-emerald-50 border-2 border-emerald-500 border-b-[5px] border-b-emerald-600 text-emerald-900 ring-2 ring-emerald-200 scale-[1.01]';
                   } else if (isSelected && !isRightOption) {
-                    cardStyle = 'bg-rose-50 border-2 border-rose-400 border-b-[4px] border-b-rose-500 text-rose-900';
+                    cardStyle = 'bg-amber-50 border-2 border-amber-400 border-b-[4px] border-b-amber-500 text-amber-950';
                   } else {
                     cardStyle = 'bg-slate-50 border-2 border-slate-200 text-slate-400 opacity-75';
                   }
@@ -1034,7 +1056,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     key={opt}
                     type="button"
                     disabled={isChecked}
-                    onClick={() => checkAnswer(opt)}
+                    onClick={(event) => checkAnswer(event.currentTarget, opt)}
                     className={`min-h-[60px] p-4 sm:p-5 rounded-2xl text-left font-extrabold text-base sm:text-lg flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-default ${cardStyle}`}
                   >
                     <span
@@ -1060,7 +1082,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !isChecked) checkAnswer();
+                  if (e.key === 'Enter' && !isChecked) checkAnswer(e.currentTarget);
                 }}
                 placeholder="Nhập đáp án của bé vào đây..."
                 className="flex-1 px-5 py-4 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none text-xl font-extrabold text-slate-800 bg-slate-50/50 focus:bg-white"
@@ -1069,7 +1091,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   disabled={!inputValue.trim()}
-                  onClick={() => checkAnswer()}
+                  onClick={(event) => checkAnswer(event.currentTarget)}
                   className="px-7 py-4 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-extrabold text-base cursor-pointer transition-colors"
                 >
                   Kiểm tra
@@ -1120,12 +1142,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={rightVal}
                         type="button"
                         disabled={Boolean(matchedPair) || isChecked || !selectedLeft}
-                        onClick={() => handleMatchRightClick(rightVal)}
+                        onClick={(event) => handleMatchRightClick(rightVal, event.currentTarget)}
                         className={`w-full p-4 rounded-2xl border-2 font-extrabold text-base sm:text-lg text-center transition-all cursor-pointer disabled:cursor-default ${
                           matchedPair
                             ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
                             : isWrong
-                            ? 'bg-rose-50 border-rose-400 text-rose-800'
+                            ? 'bg-amber-50 border-amber-400 text-amber-950'
                             : selectedLeft
                             ? 'bg-white border-sky-200 hover:border-sky-500 hover:bg-sky-50/40 text-slate-800'
                             : 'bg-slate-50 border-slate-200 text-slate-500'
@@ -1193,7 +1215,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   <button
                     type="button"
                     disabled={pickedIndices.length !== currentQ.orderTokens.length}
-                    onClick={() => checkAnswer()}
+                    onClick={(event) => checkAnswer(event.currentTarget)}
                     className="px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white font-extrabold text-base cursor-pointer transition-colors"
                   >
                     Kiểm tra câu
@@ -1239,7 +1261,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               className={`p-5 rounded-3xl border-2 space-y-2.5 animate-slide-up shadow-md ${
                 isCorrect
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                  : 'bg-rose-50 border-rose-300 text-rose-900'
+                  : 'bg-amber-50 border-amber-300 text-amber-950'
               }`}
             >
               <div className="flex items-center gap-2 font-black text-lg">
@@ -1250,7 +1272,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   </>
                 ) : (
                   <>
-                    <XCircle className="w-6 h-6 text-rose-600" />
+                    <Lightbulb className="w-6 h-6 text-amber-700" />
                     <span>
                       {currentQ.type === 'match'
                         ? 'Bé đã ghép xong nhưng còn nhầm vài lần, thử cẩn thận hơn nhé!'
@@ -1289,7 +1311,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
       {/* STAGE 3: SUMMARY */}
       {stage === 'summary' && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-8 text-center space-y-6 animate-pop">
+        <div className="lesson-surface rounded-3xl border shadow-xs p-8 text-center space-y-6 animate-pop">
           <ConfettiBurst active={earnedStars === 3} />
           <div className="flex flex-col items-center gap-3">
             <img
@@ -1337,7 +1359,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </p>
           </div>
 
-          {earnedStars >= 2 && <LuckyWheel />}
+          <BimGiftChest />
+          {earnedStars >= 2 && (
+            <details className="text-sm text-amber-800 font-bold">
+              <summary className="cursor-pointer py-2">Vòng quay may mắn</summary>
+              <LuckyWheel />
+            </details>
+          )}
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <button

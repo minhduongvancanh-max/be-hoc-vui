@@ -12,14 +12,12 @@ import {
   playSliceSound,
   unlockAudio,
 } from '../utils/sound';
+import './BimMascot.css';
+import { BimAccessoryContext } from './BimAccessoryContext';
 import { unlockSpeechAudio } from '../utils/speech';
 
 const COUNT_WORDS = ['Một!', 'Hai!', 'Ba!', 'Bốn!', 'Năm!', 'Sáu!', 'Bảy!', 'Tám!', 'Chín!', 'Mười!'];
 
-/**
- * Animated Dragon Mascot "Bim" SVG (6 expressive states: hello, wave, talk, clap, think, encourage)
- * Separated layers (wings, head, eyes, mouth, pointing hand) with GPU-only CSS micro-animations.
- */
 export const BimMascot: React.FC<{
   mood?: 'hello' | 'clap' | 'think' | 'encourage' | 'wave' | 'talk';
   line?: string;
@@ -27,72 +25,66 @@ export const BimMascot: React.FC<{
   isSpeaking?: boolean;
   onReplay?: () => void;
 }> = ({ mood = 'hello', line, size = 'md', isSpeaking = false, onReplay }) => {
-  const dim = size === 'sm' ? 'w-12 h-12' : size === 'lg' ? 'w-24 h-24' : 'w-16 h-16';
+  const accessory = React.useContext(BimAccessoryContext);
+  const dim = size === 'sm' ? 'w-14 h-14' : size === 'lg' ? 'w-28 h-28' : 'w-20 h-20';
   const talking = isSpeaking || mood === 'talk';
-  const celebrating = mood === 'clap';
-  const bodyAnim = celebrating ? 'bim-jump' : 'bim-bob';
-
-  const mouthPath =
-    mood === 'clap'
-      ? 'M 23 38 Q 32 47 41 38'
-      : mood === 'think'
-      ? 'M 27 40 Q 32 38 37 40'
-      : mood === 'encourage'
-      ? 'M 25 39 Q 32 44 39 39'
-      : 'M 25 38 Q 32 45 39 38';
+  const happy = mood === 'clap';
 
   return (
-    <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF8F5] border-2 border-teal-200/90 shadow-2xs">
-      <svg viewBox="0 0 64 64" className={`${dim} shrink-0 ${bodyAnim}`} aria-label="Rồng Bim">
-        {/* Animated Wings */}
-        <g className={celebrating || mood === 'wave' ? 'bim-wing-l' : ''}>
-          <ellipse cx="13" cy="36" rx="7.5" ry="10.5" fill="#FBBF24" stroke="#0F766E" strokeWidth="2" transform="rotate(-18 13 36)" />
-        </g>
-        <g className={celebrating || mood === 'wave' ? 'bim-wing-r' : ''}>
-          <ellipse cx="51" cy="36" rx="7.5" ry="10.5" fill="#FBBF24" stroke="#0F766E" strokeWidth="2" transform="rotate(18 51 36)" />
-        </g>
-        {/* Head & body */}
-        <circle cx="32" cy="34" r="20" fill="#2DD4BF" stroke="#0F766E" strokeWidth="2.5" />
-        {/* Cute little star crest */}
-        <polygon points="32,6 35,13 42,13 36,17 38,23 32,19 26,23 28,17 22,13 29,13" fill="#FBBF24" stroke="#B45309" strokeWidth="1.5" />
-        {/* Belly highlight */}
-        <ellipse cx="32" cy="46" rx="11" ry="6" fill="#FEF3C7" />
-        {/* Eyes (blinking in idle/talk, happy arcs when clapping) */}
-        {celebrating ? (
-          <>
-            <path d="M 21 31 Q 24 27 27 31" fill="none" stroke="#0F766E" strokeWidth="2.6" strokeLinecap="round" />
-            <path d="M 37 31 Q 40 27 43 31" fill="none" stroke="#0F766E" strokeWidth="2.6" strokeLinecap="round" />
-          </>
-        ) : (
-          <g className="bim-blink">
-            <circle cx="24" cy="31" r="3.4" fill="#0F172A" />
-            <circle cx="25.2" cy="29.8" r="1.1" fill="#FFFFFF" />
-            <circle cx="40" cy="31" r="3.4" fill="#0F172A" />
-            <circle cx="41.2" cy="29.8" r="1.1" fill="#FFFFFF" />
+    <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#fff9e9] border-2 border-teal-200/90 shadow-2xs">
+      <svg viewBox="0 0 128 128" className={`${dim} shrink-0 bim-dragon`} data-mood={mood}
+        data-speaking={talking} data-accessory={accessory || undefined} role="img" aria-label="Rồng Bim">
+        <ellipse cx="64" cy="118" rx="38" ry="4" fill="#42756a" opacity=".16" />
+        <g className="dragon-body" stroke="#155954" strokeWidth="2.7" strokeLinejoin="round" strokeLinecap="round">
+          <g className="dragon-tail">
+            <path fill="#29baa3" d="M79 96Q100 111 111 91Q117 84 114 76C127 81 121 104 108 111Q93 120 76 108Z" />
+            <path fill="#ffbd4d" d="m110 84 2-15 8 10-2 8Z" />
           </g>
-        )}
-        {/* Rosy cheeks */}
-        <circle cx="19" cy="36" r="2.9" fill="#FB7185" opacity="0.58" />
-        <circle cx="45" cy="36" r="2.9" fill="#FB7185" opacity="0.58" />
-        {/* Mouth: animated ellipse while talking */}
-        {talking ? (
-          <ellipse
-            cx="32"
-            cy="41"
-            rx="5.5"
-            ry="3.6"
-            fill="#991B1B"
-            stroke="#0F172A"
-            strokeWidth="1.8"
-            className="bim-talk-mouth"
-          />
-        ) : (
-          <path d={mouthPath} fill="none" stroke="#0F172A" strokeWidth="2.4" strokeLinecap="round" />
-        )}
-        {/* Pointing / waving paw */}
-        {(mood === 'encourage' || mood === 'wave') && (
-          <circle cx="53" cy="46" r="4.2" fill="#2DD4BF" stroke="#0F766E" strokeWidth="2" />
-        )}
+          <g className="dragon-wing">
+            <path fill="#52ceb3" d="M82 77Q92 55 108 56Q104 67 107 73Q98 70 96 83Q88 78 82 88Z" />
+            <path fill="#ffd78a" d="M86 80Q94 66 102 62L96 76Q91 72 86 80Z" stroke="none" />
+          </g>
+          <path fill="#32c8ac" d="M47 69Q34 80 37 100Q32 108 33 115Q38 121 52 115Q66 120 78 113Q88 119 93 113Q92 108 86 104Q93 84 76 69Z" />
+          <path fill="#fff0bf" stroke="none" d="M53 79Q64 73 74 84Q85 108 66 111Q44 110 48 92Z" />
+          <path d="M54 96Q61 99 70 96M54 103Q62 106 71 102" fill="none" stroke="#edc886" strokeWidth="2" />
+          <g className="dragon-head">
+            <path fill="#28baa2" d="M42 42Q32 42 24 33Q23 47 31 54L23 55Q26 65 35 66M81 42Q94 41 99 32Q103 45 94 54L101 52Q101 63 92 66" />
+            <path fill="#ffca63" d="m41 38-7-17 8 4 4-12 4 12 8-3-9 17Zm28-2 7-12-3-9 8 4 6-8 1 12 7 3-16 13Z" />
+            <path fill="#49d4b5" d="M32 52Q34 33 55 32Q84 25 93 49Q97 58 92 69Q86 82 66 83Q48 85 36 76Q25 68 32 52Z" />
+            <path fill="#a7edd1" stroke="none" d="M38 48Q44 35 58 36Q61 38 56 40Q46 40 41 49Z" />
+            <ellipse cx="41" cy="66" rx="6" ry="3" fill="#f99e95" stroke="none" />
+            <ellipse cx="83" cy="65" rx="6" ry="3" fill="#f99e95" stroke="none" />
+            <g className="dragon-eyes">
+              {happy ? <path d="M43 57q5-8 10 0m16-1q5-8 10 0" fill="none" /> :
+                [48, 74].map(x => <g key={x}>
+                  <ellipse cx={x} cy="55" rx="5.2" ry="7.3" fill="#173e40" stroke="none" />
+                  <circle cx={x + 1.7} cy="52.5" r="2" fill="#fff" stroke="none" />
+                </g>)}
+            </g>
+            <path d="m46 44 5-1m19 0 6 1" fill="none" />
+            {talking || happy
+              ? <g className="dragon-mouth">
+                  <path d="M53 67q9 4 18-1-3 16-13 9Z" fill="#713e42" />
+                  <path d="M58 73q6-3 10-1-5 8-10 1" fill="#fa9293" stroke="none" />
+                </g>
+              : <path fill="none" d={mood === 'think' ? 'M58 70q4-2 9-1' : 'M53 66q8 9 18-1'} />}
+            {accessory === 'crown' && <g>
+              <path d="m48 31-4-14 10 6 6-14 7 13 11-8-2 17q-13-3-28 0Z" fill="#ffc346" stroke="#92551c" />
+              <path d="m57 23 3-4 4 4-3 4Z" fill="#ff7772" stroke="none" />
+            </g>}
+            {accessory === 'glasses' && <g stroke="#294b63" fill="#405c82">
+              <path d="m35 51 5 1q8-4 17 0l-1 8q-9 8-15 0l-1-6m17 0q4-4 10 0l1-3q9-3 17 0l-2 9q-7 6-14 0l-2-6 0-2m18 0 6-3" />
+              <path d="m43 55 5-2m22 1 5-2" stroke="#9ae2ea" strokeWidth="2" />
+            </g>}
+          </g>
+          <path className="dragon-paw" fill="#49d4b5" d={mood === 'encourage'
+            ? 'M76 83q6-8 16-3l10-1q7 2 0 5l-6 1q2 6-7 6l-12-1Z'
+            : 'M77 83q8 0 11-9 1-5 4-3l1 4q4-4 5 0 2 9-9 16-8 5-12-1Z'} />
+          {accessory === 'bow' && <g fill="#fb7674" stroke="#99474e">
+            <path d="m60 83-12-5q-5 6-1 13l13-5 12 6q4-9 0-14Z" />
+            <circle cx="60" cy="85" r="3.5" fill="#ffc486" />
+          </g>}
+        </g>
       </svg>
 
       {line && (
@@ -271,7 +263,7 @@ export const MicroLessonCard: React.FC<{
   // Gate 0: 1-tap Audio Unlock screen so mobile Safari/Chrome ALWAYS plays Bim's voice
   if (!unlocked) {
     return (
-      <div className="bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-6 sm:p-8 flex flex-col items-center text-center space-y-5 animate-pop">
+      <div className="lesson-surface bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-6 sm:p-8 flex flex-col items-center text-center space-y-5 animate-pop">
         <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-black">
           <Sparkles className="w-3.5 h-3.5" />
           {config.title} · {config.durationLabel}
@@ -320,7 +312,7 @@ export const MicroLessonCard: React.FC<{
     : 8;
 
   return (
-    <div className="bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-4 sm:p-6 space-y-4 animate-pop">
+    <div className="lesson-surface bg-[#FAF8F5] rounded-[2rem] border-2 border-teal-200 shadow-sm p-4 sm:p-6 space-y-4 animate-pop">
       {/* Top minimal bar: title + big speaker replay */}
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-xs font-black">

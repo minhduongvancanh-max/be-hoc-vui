@@ -1,0 +1,57 @@
+.lesson-world {
+  --sky: #d9f2ff;
+  --paper: #f7fcff;
+  --edge: #a8d8e6;
+}
+.lesson-world[data-subject="vietnamese"] {
+  --sky: #ffe5ae;
+  --paper: #fffaf0;
+  --edge: #e7c78b;
+}
+.lesson-world[data-subject="english"] {
+  --sky: #ccefdc;
+  --paper: #f5fcf4;
+  --edge: #a4d8bd;
+}
+.lesson-world .lesson-surface {
+  border-color: var(--edge);
+  background:
+    radial-gradient(ellipse 5rem 1.6rem at 84% 0, #ffffffb8 94%, transparent 100%),
+    radial-gradient(ellipse 3.6rem 2.3rem at 78% 0, #ffffffb8 94%, transparent 100%),
+    linear-gradient(155deg, var(--sky), var(--paper) 13rem);
+  box-shadow: 0 4px 0 var(--edge), 0 12px 24px -18px #34585b80;
+}
+.lesson-world .lesson-guidance { border-color: #d5ad64; }
+.lesson-combo, .lesson-score {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  border-radius: 2rem;
+  padding: .22rem .65rem;
+  font-weight: 900;
+}
+.lesson-combo { color: #8c3a10; background: #ffedd5; font-size: .8rem; }
+.lesson-combo[data-milestone="true"] {
+  color: #72350e;
+  background: #ffe7a4;
+  box-shadow: inset 0 0 0 2px #f9ba44;
+}
+.lesson-score { position: relative; z-index: 2; color: #754712; background: #fff6d9; }
+.lesson-flying-star {
+  position: absolute;
+  left: .55rem;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: #ffc532;
+  text-shadow: 0 1px 2px #97600b;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lesson-world, .lesson-world *, .lesson-world *::before, .lesson-world *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

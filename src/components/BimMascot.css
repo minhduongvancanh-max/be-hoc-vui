@@ -1,0 +1,31 @@
+.bim-dragon .dragon-body { transform-origin: 64px 115px; }
+.bim-dragon .dragon-tail { transform-origin: 80px 101px; }
+.bim-dragon .dragon-wing { transform-origin: 83px 81px; }
+.bim-dragon .dragon-head { transform-origin: 62px 77px; }
+.bim-dragon .dragon-eyes { transform-origin: 62px 55px; }
+.bim-dragon .dragon-mouth { transform-origin: 61px 68px; }
+.bim-dragon .dragon-paw { transform-origin: 79px 86px; }
+.bim-dragon[data-mood="think"] .dragon-head { transform: rotate(-7deg); }
+.bim-dragon[data-mood="wave"] .dragon-paw { transform: rotate(-12deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bim-dragon .dragon-eyes { animation: dragon-blink 5s infinite; }
+  .bim-dragon .dragon-tail { animation: dragon-swish 4s ease-in-out infinite alternate; }
+  .bim-dragon[data-mood="hello"] .dragon-body { animation: dragon-breathe 3s ease-in-out infinite alternate; }
+  .bim-dragon[data-mood="wave"] .dragon-paw { animation: dragon-wave .48s ease-in-out 4 alternate; }
+  .bim-dragon[data-mood="clap"] .dragon-body { animation: dragon-hop .48s ease-out 2; }
+  .bim-dragon[data-mood="clap"] .dragon-wing { animation: dragon-flap .24s ease-in-out 4 alternate; }
+  .bim-dragon[data-mood="think"] .dragon-head { animation: dragon-tilt 1.4s ease-in-out 2 alternate; }
+  .bim-dragon[data-mood="encourage"] .dragon-paw { animation: dragon-point .7s ease-in-out 3 alternate; }
+  .bim-dragon[data-speaking="true"] .dragon-mouth { animation: dragon-speak .32s ease-in-out infinite alternate; }
+}
+
+@keyframes dragon-blink { 0%, 89%, 94%, 100% { transform: scaleY(1); } 92% { transform: scaleY(.12); } }
+@keyframes dragon-swish { to { transform: rotate(-7deg); } }
+@keyframes dragon-breathe { to { transform: translateY(-1px) scaleY(1.018); } }
+@keyframes dragon-wave { from { transform: rotate(-15deg); } to { transform: rotate(12deg); } }
+@keyframes dragon-hop { 46% { transform: translateY(-5px) rotate(-3deg); } }
+@keyframes dragon-flap { to { transform: rotate(-18deg); } }
+@keyframes dragon-tilt { from { transform: rotate(-2deg); } to { transform: rotate(-9deg); } }
+@keyframes dragon-point { to { transform: translate(3px, -1px); } }
+@keyframes dragon-speak { to { transform: scaleY(.4); } }

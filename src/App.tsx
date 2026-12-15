@@ -35,6 +35,7 @@ import {
   UserProfile,
 } from './types';
 import { AuthScreen } from './components/AuthScreen';
+import { BimWardrobe } from './components/BimGifts';
 import { LessonPlayer } from './components/LessonPlayer';
 import { AchievementsView } from './components/AchievementsView';
 import { ParentCorner } from './components/ParentCorner';
@@ -488,19 +489,21 @@ export function App() {
             </div>
           ) : activeLesson ? (
             <div className="p-3 sm:p-6">
-              <LessonPlayer
-                lesson={activeLesson}
-                avatar={user.avatar}
-                accessory={user.accessory}
-                onExit={() => {
-                  setActiveLesson(null);
-                  setDynamicMode(null);
-                }}
-                onReplayDynamic={dynamicMode ? () => launchDynamic(dynamicMode) : undefined}
-                onWrongAnswer={handleWrongAnswer}
-                onResolveWrong={handleResolveWrong}
-                onFinish={handleCompleteLesson}
-              />
+              <BimWardrobe key={user.activeProfileId} profileId={user.activeProfileId}>
+                <LessonPlayer
+                  lesson={activeLesson}
+                  avatar={user.avatar}
+                  accessory={user.accessory}
+                  onExit={() => {
+                    setActiveLesson(null);
+                    setDynamicMode(null);
+                  }}
+                  onReplayDynamic={dynamicMode ? () => launchDynamic(dynamicMode) : undefined}
+                  onWrongAnswer={handleWrongAnswer}
+                  onResolveWrong={handleResolveWrong}
+                  onFinish={handleCompleteLesson}
+                />
+              </BimWardrobe>
             </div>
           ) : activeTab === 'map' ? (
             <SagaMap

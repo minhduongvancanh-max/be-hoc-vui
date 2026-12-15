@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Gift, Lock, Play, Sparkles, Star, Trophy, Unlock, X } from 'lucide-react';
+import { Crown, Gift, Lock, Play, Sparkles, Star, Trophy, Unlock, X } from 'lucide-react';
 import { Grade, Lesson, LessonProgress, SubjectId } from '../types';
 import { SUBJECTS } from '../data/curriculum';
 
@@ -183,7 +183,8 @@ export const SagaMap: React.FC<SagaMapProps> = ({
     action: onStartCastleExam,
   });
 
-  const firstCurrent = nodes.find((n) => n.unlocked && !n.completed);
+  const firstCurrent = nodes.find(n => (n.kind === 'standard' || n.kind === 'boss') && n.unlocked && !n.completed)
+    ?? nodes.find(n => n.unlocked && !n.completed);
   if (firstCurrent) {
     firstCurrent.isCurrent = true;
   }
@@ -402,7 +403,7 @@ export const SagaMap: React.FC<SagaMapProps> = ({
 
                 {/* Pulsing white/pink glow ring on current level */}
                 {isPinkCurrent && (
-                  <span className="pointer-events-none absolute w-22 h-22 rounded-full bg-white/75 animate-pulse-ring" />
+                  <span className="pointer-events-none absolute w-22 h-22 rounded-full border-2 border-amber-100 bg-white/60 shadow-[0_0_18px_5px_#ffe18b] motion-safe:animate-pulse" />
                 )}
 
                 {/* The 3D Candy Pin Button */}
@@ -415,6 +416,9 @@ export const SagaMap: React.FC<SagaMapProps> = ({
                       setSelectedNode(node);
                     }
                   }}
+                  aria-label={node.title}
+                  aria-current={isPinkCurrent ? 'step' : undefined}
+                  disabled={!node.unlocked}
                   className={`node-3d rounded-full flex items-center justify-center font-black ${btnSize} ${btnLook} ${
                     node.unlocked ? 'cursor-pointer' : 'cursor-not-allowed'
                   }`}
@@ -433,6 +437,13 @@ export const SagaMap: React.FC<SagaMapProps> = ({
                     <Lock className="w-4 h-4 opacity-70" />
                   )}
                 </button>
+
+                {isPinkCurrent && node.kind !== 'treasure' && (
+                  <button type="button" onClick={() => setSelectedNode(node)}
+                    className="absolute top-full mt-1 whitespace-nowrap rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-950 shadow-md border border-amber-300">
+                    <Crown aria-hidden="true" size={16} className="inline-block align-text-bottom fill-amber-800/40 text-amber-800/60" /> Học xong, chọn quà cho Bim
+                  </button>
+                )}
 
                 {/* 3 Tiny Golden Stars tucked right underneath Completed Level */}
                 {isGoldCompleted && (
