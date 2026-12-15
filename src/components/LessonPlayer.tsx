@@ -107,6 +107,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const startedAtRef = useRef<number>(Date.now());
   const finishedRef = useRef<boolean>(false);
   const scoreRef = useRef<number>(0);
+  const checkedAtRef = useRef<number>(0);
 
   // Phase 0 telemetry & scaffold states
   const sessionIdRef = useRef<string>(`sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
@@ -358,6 +359,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setScaffoldSelected(opt);
     const ok = normalize(opt) === normalize(currentQ.scaffoldQuestion.correctAnswer);
     setScaffoldCorrect(ok);
+    checkedAtRef.current = Date.now();
     setScaffoldChecked(true);
     const nowMs = Date.now();
     const responseTimeMs = Math.max(100, nowMs - questionShownAtRef.current);
@@ -503,6 +505,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     });
 
     setIsCorrect(ok);
+    checkedAtRef.current = Date.now();
     setIsChecked(true);
     if (ok) {
       setScore((s) => s + 1);
@@ -564,6 +567,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       if (nextMatched.length === currentQ.pairs.length) {
         const cleanPass = matchMistakes <= 2;
         setIsCorrect(cleanPass);
+        checkedAtRef.current = Date.now();
         setIsChecked(true);
         if (cleanPass) {
           setScore((s) => s + 1);
@@ -612,6 +616,33 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
     await finalizeLesson(score);
   }
+
+  // Tap anywhere on screen to advance after feedback (right/wrong + explanation) is shown
+  useEffect(() => {
+    const canAdvanceMain = stage === 'quiz' && isChecked && !scaffoldMode && !saving;
+    const canAdvanceScaffold = stage === 'quiz' && scaffoldMode && scaffoldChecked;
+    if ((!canAdvanceMain && !canAdvanceScaffold) || showScratchpad) return;
+
+    const handleTapAnywhere = (event: MouseEvent) => {
+      if (Date.now() - checkedAtRef.current < 260) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'button:not(:disabled), a, input, textarea, select, [data-no-tap-next="true"]'
+        )
+      ) {
+        return;
+      }
+      if (canAdvanceScaffold) {
+        returnFromScaffoldToMain();
+      } else {
+        void nextStep();
+      }
+    };
+
+    window.addEventListener('click', handleTapAnywhere);
+    return () => window.removeEventListener('click', handleTapAnywhere);
+  }, [stage, isChecked, scaffoldMode, scaffoldChecked, saving, showScratchpad, currentIdx, score]);
 
   function formatTimer(sec: number) {
     const m = Math.floor(sec / 60);
@@ -997,19 +1028,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </div>
 
                 {scaffoldChecked && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <div className="space-y-2 pt-1">
                     <p className="text-sm font-bold text-slate-700">
                       {scaffoldCorrect
                         ? currentQ.scaffoldQuestion.explanation || 'Giỏi lắm! Con đã hiểu cách làm rồi đó!'
                         : `Gợi ý: ${currentQ.scaffoldQuestion.hint}`}
                     </p>
-                    <button
-                      type="button"
-                      onClick={returnFromScaffoldToMain}
-                      className="min-h-[52px] px-5 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm cursor-pointer shrink-0"
-                    >
-                      Quay lại sửa câu chính →
-                    </button>
+                    <p className="text-xs sm:text-sm font-black text-teal-700 animate-pulse flex items-center gap-1.5">
+                      <span>👆 Chạm bất kỳ đâu trên màn hình để quay lại sửa câu chính</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </p>
                   </div>
                 )}
               </div>
@@ -1285,24 +1313,29 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 💡 Giải thích: {currentQ.explanation}
               </p>
 
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={nextStep}
-                  className={`btn-3d btn-shine px-7 py-3.5 rounded-2xl text-white font-black text-base inline-flex items-center gap-2 cursor-pointer ${
-                    isCorrect
-                      ? 'bg-emerald-500 border-emerald-700'
-                      : 'bg-slate-800 border-slate-950'
+              <div className="pt-1 flex items-center justify-center">
+                <p
+                  className={`text-xs sm:text-sm font-black inline-flex items-center gap-1.5 px-4 py-2 rounded-full ${
+                    saving
+                      ? 'bg-slate-200/80 text-slate-700'
+                      : isCorrect
+                      ? 'bg-emerald-100/90 text-emerald-800 animate-pulse'
+                      : 'bg-amber-100/90 text-amber-900 animate-pulse'
                   }`}
                 >
-                  {saving
-                    ? 'Đang lưu kết quả...'
-                    : currentIdx + 1 < lesson.questions.length
-                    ? 'Câu tiếp theo'
-                    : 'Xem kết quả'}
-                  <ArrowRight className="w-5 h-5" />
-                </button>
+                  {saving ? (
+                    'Đang lưu kết quả...'
+                  ) : (
+                    <>
+                      <span>
+                        {currentIdx + 1 < lesson.questions.length
+                          ? '👆 Chạm bất kỳ đâu trên màn hình để qua câu tiếp'
+                          : '👆 Chạm bất kỳ đâu trên màn hình để xem kết quả'}
+                      </span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </>
+                  )}
+                </p>
               </div>
             </div>
           )}
