@@ -1,4 +1,5 @@
 import React from 'react';
+import { CountingObjects } from './CountingObjects';
 import { Volume2 } from 'lucide-react';
 import {
   FractionItemAid,
@@ -150,7 +151,8 @@ export const MathVisualAid: React.FC<MathVisualAidProps> = ({
       })()}
 
       {/* 2. TEN-FRAME VISUAL COUNTERS (Lớp 1 gộp tròn 10) */}
-      {tenFrame && tenFrame.op === '+' && tenFrame.a + tenFrame.b <= 20 && (() => {
+      {tenFrame?.visualObject && <CountingObjects key={tenFrame.visualObject} object={tenFrame.visualObject} a={tenFrame.op==='+' ? tenFrame.a : tenFrame.a-tenFrame.b} b={tenFrame.b}/>}
+      {tenFrame && !tenFrame.visualObject && tenFrame.op === '+' && tenFrame.a + tenFrame.b <= 20 && (() => {
         const totalSlots = 20;
         const cells = Array.from({ length: totalSlots }, (_, idx) => {
           if (idx < tenFrame.a) return 'a';

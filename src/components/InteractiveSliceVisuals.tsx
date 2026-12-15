@@ -41,16 +41,16 @@ export const BimMascot: React.FC<{
             <path fill="#ffbd4d" d="m110 84 2-15 8 10-2 8Z" />
           </g>
           <g className="dragon-wing">
-            <path fill="#52ceb3" d="M82 77Q92 55 108 56Q104 67 107 73Q98 70 96 83Q88 78 82 88Z" />
+            <path fill="#52ceb3" d="M82 77V69H90V62H97V56H108V73H100V79H94V86H82Z" />
             <path fill="#ffd78a" d="M86 80Q94 66 102 62L96 76Q91 72 86 80Z" stroke="none" />
           </g>
-          <path fill="#32c8ac" d="M47 69Q34 80 37 100Q32 108 33 115Q38 121 52 115Q66 120 78 113Q88 119 93 113Q92 108 86 104Q93 84 76 69Z" />
+          <path fill="#32c8ac" d="M40 70H81V78H87V102H92V114H75V110H53V115H34V104H38Z" />
           <path fill="#fff0bf" stroke="none" d="M53 79Q64 73 74 84Q85 108 66 111Q44 110 48 92Z" />
           <path d="M54 96Q61 99 70 96M54 103Q62 106 71 102" fill="none" stroke="#edc886" strokeWidth="2" />
           <g className="dragon-head">
             <path fill="#28baa2" d="M42 42Q32 42 24 33Q23 47 31 54L23 55Q26 65 35 66M81 42Q94 41 99 32Q103 45 94 54L101 52Q101 63 92 66" />
             <path fill="#ffca63" d="m41 38-7-17 8 4 4-12 4 12 8-3-9 17Zm28-2 7-12-3-9 8 4 6-8 1 12 7 3-16 13Z" />
-            <path fill="#49d4b5" d="M32 52Q34 33 55 32Q84 25 93 49Q97 58 92 69Q86 82 66 83Q48 85 36 76Q25 68 32 52Z" />
+            <path fill="#49d4b5" d="M32 40H40V32H82V38H92V70H85V78H39V72H32Z" />
             <path fill="#a7edd1" stroke="none" d="M38 48Q44 35 58 36Q61 38 56 40Q46 40 41 49Z" />
             <ellipse cx="41" cy="66" rx="6" ry="3" fill="#f99e95" stroke="none" />
             <ellipse cx="83" cy="65" rx="6" ry="3" fill="#f99e95" stroke="none" />

@@ -18,13 +18,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { api, clearToken, getSavedToken, saveProfileId } from './api';
-import { allLessons, SUBJECTS } from './data/curriculum';
-import { SLICE_GRADE1_ADD10, SLICE_GRADE4_EQUIV_FRACTIONS } from './data/verticalSlices';
-import { createCarryMathLesson, createDynamicMathLesson } from './data/mathGenerator';
 import { flushAttemptQueue } from './utils/attemptQueue';
-import { createInteractivePracticeLesson, createMathExamLesson, createMockExamLesson } from './data/examGenerator';
 import {
-  CarryDifficulty,
   Grade,
   Lesson,
   LessonProgress,
@@ -41,13 +36,13 @@ import { AchievementsView } from './components/AchievementsView';
 import { ParentCorner } from './components/ParentCorner';
 import { EyeCareModal } from './components/EyeCareModal';
 import { SagaMap } from './components/SagaMap';
-import { CarryMathModal } from './components/CarryMathModal';
+import { journey, Stage } from './data/journey';
 import { ConfettiBurst } from './components/ConfettiBurst';
 import { BubblePopGame } from './components/BubblePopGame';
 import { PetRoomModal } from './components/PetRoomModal';
 import { isSoundEnabled, playClickSound, playSuccessFanfare, setSoundEnabled } from './utils/sound';
 
-type NavTab = 'map' | 'practice' | 'advanced' | 'rewards' | 'parent';
+type NavTab = 'map' | 'rewards' | 'parent';
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -60,18 +55,16 @@ export function App() {
   const [booting, setBooting] = useState(true);
 
   const [activeTab, setActiveTab] = useState<NavTab>('map');
-  const [freeMode, setFreeMode] = useState(false);
   const [selectedGrade, setSelectedGrade] = useState<Grade>(1);
   const [selectedSubject, setSelectedSubject] = useState<SubjectId>('math');
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
-  const [dynamicMode, setDynamicMode] = useState<
-    'math' | 'interactive' | 'exam' | 'exam-math' | 'carry-easy' | 'carry-hard' | null
-  >(null);
+  const [lessonRun,setLessonRun] = useState(0);
+  const [stage, setStage] = useState<Stage | null>(null);
+  const stages = useMemo(() => journey(selectedGrade, selectedSubject), [selectedGrade, selectedSubject]);
 
   const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [showEyeBreak, setShowEyeBreak] = useState(false);
-  const [showCarryModal, setShowCarryModal] = useState(false);
   const [showBubbleGame, setShowBubbleGame] = useState(false);
   const [showPetRoom, setShowPetRoom] = useState(false);
   const [treasureToast, setTreasureToast] = useState('');
@@ -180,31 +173,16 @@ export function App() {
     setSoundEnabled(next);
   }
 
-  function launchDynamic(mode: 'math' | 'interactive' | 'exam' | 'exam-math' | 'carry-easy' | 'carry-hard') {
-    setDynamicMode(mode);
-    if (mode === 'math') {
-      setActiveLesson(createDynamicMathLesson(selectedGrade));
-    } else if (mode === 'interactive') {
-      setActiveLesson(createInteractivePracticeLesson(selectedGrade));
-    } else if (mode === 'exam-math') {
-      setActiveLesson(createMathExamLesson(selectedGrade));
-    } else if (mode === 'exam') {
-      setActiveLesson(createMockExamLesson(selectedGrade));
-    } else if (mode === 'carry-easy') {
-      setActiveLesson(createCarryMathLesson(selectedGrade, 'easy'));
-    } else {
-      setActiveLesson(createCarryMathLesson(selectedGrade, 'hard'));
-    }
-  }
-
-  function handleSelectCarryDifficulty(diff: CarryDifficulty) {
-    setShowCarryModal(false);
-    launchDynamic(diff === 'easy' ? 'carry-easy' : 'carry-hard');
+  function startStage(next: Stage) {
+    setStage(next);
+    if (next.activity === 'bubble') setShowBubbleGame(true);
+    else if (next.activity === 'chest') void handleClaimTreasure(next.id);
+    else setActiveLesson(next.build());
   }
 
   function launchWrongReview() {
     if (wrongQuestions.length === 0) return;
-    setDynamicMode(null);
+    setStage(null);
     setActiveLesson({
       id: `review-${Date.now()}`,
       subject: selectedSubject,
@@ -225,8 +203,7 @@ export function App() {
     });
   }
 
-  async function handleClaimTreasure() {
-    const key = `treasure-${selectedGrade}-${selectedSubject}`;
+  async function handleClaimTreasure(key: string) {
     try {
       const res = await api.claimTreasure(key);
       setUser(res.user);
@@ -305,7 +282,7 @@ export function App() {
     durationSeconds: number;
   }) {
     const res = await api.completeLesson({
-      lessonId: `dynamic-bubble-${selectedGrade}-${Date.now()}`,
+      lessonId: stage!.id,
       lessonTitle: `Mini-Game Bắn Bong Bóng Kiến Thức · Lớp ${selectedGrade}`,
       subject: selectedSubject,
       grade: selectedGrade,
@@ -319,18 +296,6 @@ export function App() {
     setTodayLessonsCompleted(res.todayLessonsCompleted);
     return { starsEarned: res.starsEarned, starDelta: res.starDelta };
   }
-
-  const subjectGradeLessons = useMemo(() => {
-    return allLessons
-      .filter((l) => l.grade === selectedGrade && l.subject === selectedSubject)
-      .sort((a, b) => a.order - b.order);
-  }, [selectedGrade, selectedSubject]);
-
-  const advancedLessons = useMemo(() => {
-    return allLessons
-      .filter((l) => l.grade === selectedGrade && l.level === 'advanced')
-      .sort((a, b) => a.subject.localeCompare(b.subject));
-  }, [selectedGrade]);
 
   if (booting) {
     return (
@@ -347,19 +312,11 @@ export function App() {
     return <AuthScreen onSuccess={handleAuthSuccess} />;
   }
 
-  const currentTreasureKey = `treasure-${selectedGrade}-${selectedSubject}`;
   // Wider container when in Parent / Lesson / Rewards / Bubble Game on tablet/PC, sleek portrait Saga frame on Map
   const isWideView = Boolean(activeLesson) || showBubbleGame || activeTab === 'parent' || activeTab === 'rewards';
 
   const bottomTabs: { id: NavTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'map', label: 'Bản đồ', icon: <MapIcon className="w-6 h-6" /> },
-    {
-      id: 'practice',
-      label: 'Chơi & Học',
-      icon: <Gamepad2 className="w-6 h-6" />,
-      badge: wrongQuestions.length > 0 ? wrongQuestions.length : undefined,
-    },
-    { id: 'advanced', label: 'Nâng cao', icon: <Sparkles className="w-6 h-6" /> },
     { id: 'rewards', label: 'Đổi quà', icon: <Gift className="w-6 h-6" /> },
     { id: 'parent', label: 'Phụ huynh', icon: <ShieldCheck className="w-6 h-6" /> },
   ];
@@ -490,15 +447,15 @@ export function App() {
           ) : activeLesson ? (
             <div className="p-3 sm:p-6">
               <BimWardrobe key={user.activeProfileId} profileId={user.activeProfileId}>
-                <LessonPlayer
+                <LessonPlayer key={lessonRun}
                   lesson={activeLesson}
                   avatar={user.avatar}
                   accessory={user.accessory}
                   onExit={() => {
                     setActiveLesson(null);
-                    setDynamicMode(null);
+                    setStage(null);
                   }}
-                  onReplayDynamic={dynamicMode ? () => launchDynamic(dynamicMode) : undefined}
+                  onReplayDynamic={stage ? () => { setActiveLesson(stage.build()); setLessonRun(n=>n+1); } : undefined}
                   onWrongAnswer={handleWrongAnswer}
                   onResolveWrong={handleResolveWrong}
                   onFinish={handleCompleteLesson}
@@ -506,324 +463,14 @@ export function App() {
               </BimWardrobe>
             </div>
           ) : activeTab === 'map' ? (
-            <SagaMap
-              grade={selectedGrade}
-              subject={selectedSubject}
-              onSelectSubject={setSelectedSubject}
-              onSelectGrade={setSelectedGrade}
-              lessons={subjectGradeLessons}
-              progressMap={progressMap}
-              avatar={user.avatar}
-              accessory={user.accessory}
-              freeMode={freeMode}
-              onToggleFreeMode={() => setFreeMode((v) => !v)}
-              treasureClaimed={claimedTreasures.includes(currentTreasureKey)}
-              onClaimTreasure={handleClaimTreasure}
-              onStartLesson={(l) => {
-                setDynamicMode(null);
-                setActiveLesson(l);
-              }}
-              onStartBonusStage={() =>
-                launchDynamic(selectedSubject === 'math' ? 'math' : 'interactive')
-              }
-              onStartCastleExam={() => launchDynamic(selectedSubject === 'math' ? 'exam-math' : 'exam')}
-            />
-          ) : activeTab === 'practice' ? (
-            <div className="p-4 sm:p-6 space-y-4 animate-pop">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-800">🎮 Chơi mà Học</h2>
-                  <p className="text-xs font-bold text-slate-500">
-                    Vừa chơi game vui vừa rèn trí nhớ cho {user.childName} · Lớp {selectedGrade}
-                  </p>
-                </div>
-                <select
-                  value={selectedGrade}
-                  onChange={(e) => setSelectedGrade(Number(e.target.value) as Grade)}
-                  className="px-3 py-2 rounded-2xl bg-white border-2 border-sky-200 font-black text-sm text-sky-700"
-                >
-                  {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
-                    <option key={g} value={g}>
-                      Lớp {g}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Highlighted Fun Mini-Games Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowBubbleGame(true)}
-                  className="btn-3d btn-shine p-4 rounded-3xl bg-gradient-to-br from-[#FF4DA6] to-[#E11D74] border-pink-900 text-white text-left flex items-center justify-between gap-3 shadow-md cursor-pointer"
-                >
-                  <div className="space-y-1">
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[10px] font-black">
-                      🔥 MINI-GAME 45 GIÂY
-                    </span>
-                    <h3 className="text-lg font-black leading-tight">Bắn Bong Bóng Kiến Thức</h3>
-                    <p className="text-xs font-bold text-pink-100">Chạm nổ bóng đúng · Tích Combo & Sao!</p>
-                  </div>
-                  <span className="text-4xl animate-float shrink-0">🎈</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowPetRoom(true)}
-                  className="btn-3d p-4 rounded-3xl bg-gradient-to-br from-violet-400 to-purple-600 border-purple-900 text-white text-left flex items-center justify-between gap-3 shadow-md cursor-pointer"
-                >
-                  <div className="space-y-1">
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[10px] font-black">
-                      🐾 NUÔI THÚ CƯNG
-                    </span>
-                    <h3 className="text-lg font-black leading-tight">Phòng bạn {user.avatar}</h3>
-                    <p className="text-xs font-bold text-purple-100">Cho ăn, vuốt ve & học để lên cấp!</p>
-                  </div>
-                  <span className="text-4xl animate-float shrink-0">{user.avatar}</span>
-                </button>
-              </div>
-
-              {/* Vertical Slice Demos (Phase 1 — Interactive SVG + Skill Tracking + Scaffold) */}
-              <div className="p-4 rounded-3xl bg-[#FAF8F5] border-2 border-teal-200 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-black uppercase">
-                      🐉 Rồng Bim · Lát cắt mẫu Pha 1
-                    </span>
-                    <h3 className="text-base font-black text-slate-800 mt-0.5">
-                      Học trực quan tương tác & Đo kỹ năng thật
-                    </h3>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDynamicMode(null);
-                      setActiveLesson(SLICE_GRADE1_ADD10);
-                    }}
-                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-teal-50 border-2 border-teal-300 text-left transition-all cursor-pointer"
-                  >
-                    <p className="text-[11px] font-black text-teal-700 uppercase">Lớp 1–2 · Khung 10 ô</p>
-                    <p className="text-sm font-black text-slate-800 mt-0.5">Cộng trong phạm vi 10</p>
-                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                      Bí kíp 10s · Chạm đếm · Câu đệm khi sai
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDynamicMode(null);
-                      setActiveLesson(SLICE_GRADE4_EQUIV_FRACTIONS);
-                    }}
-                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-violet-50 border-2 border-violet-300 text-left transition-all cursor-pointer"
-                  >
-                    <p className="text-[11px] font-black text-violet-700 uppercase">Lớp 3–5 · Thanh/Bánh SVG</p>
-                    <p className="text-sm font-black text-slate-800 mt-0.5">Phân số bằng nhau</p>
-                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                      Chạm tô màu · Chia nhỏ phần · Báo cáo kỹ năng
-                    </p>
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCarryModal(true)}
-                  className="btn-3d btn-shine w-full p-5 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 border-orange-700 text-white text-left flex items-center justify-between gap-4 shadow-md cursor-pointer"
-                >
-                  <div className="space-y-1">
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[11px] font-black">
-                      🟢 Mức Dễ & 🔥 Mức Khó
-                    </span>
-                    <h3 className="text-xl font-black">Cộng Trừ Có Nhớ (Nâng cao)</h3>
-                    <p className="text-xs font-bold text-amber-100">
-                      Luyện cộng nhớ & trừ mượn phạm vi 100 hoặc 1.000
-                    </p>
-                  </div>
-                  <Calculator className="w-11 h-11 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => launchDynamic('math')}
-                  className="btn-3d w-full p-5 rounded-3xl bg-gradient-to-r from-sky-400 to-blue-600 border-blue-800 text-white text-left flex items-center justify-between gap-4 shadow-md cursor-pointer"
-                >
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-black">Toán Ngẫu Nhiên Lớp {selectedGrade}</h3>
-                    <p className="text-xs font-bold text-sky-100">Sinh 6 câu Toán mới hoàn toàn mỗi lần bấm</p>
-                  </div>
-                  <Dices className="w-10 h-10 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => launchDynamic('interactive')}
-                  className="btn-3d w-full p-5 rounded-3xl bg-gradient-to-r from-emerald-400 to-teal-600 border-teal-800 text-white text-left flex items-center justify-between gap-4 shadow-md cursor-pointer"
-                >
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-black">Ghép cặp & Sắp xếp câu</h3>
-                    <p className="text-xs font-bold text-emerald-100">Trò chơi tương tác 3 môn cực vui</p>
-                  </div>
-                  <Puzzle className="w-10 h-10 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  disabled={wrongQuestions.length === 0}
-                  onClick={launchWrongReview}
-                  className={`btn-3d w-full p-5 rounded-3xl text-left flex items-center justify-between gap-4 shadow-md ${
-                    wrongQuestions.length > 0
-                      ? 'bg-gradient-to-r from-rose-400 to-pink-600 border-pink-800 text-white cursor-pointer'
-                      : 'bg-white border-slate-200 text-slate-400 cursor-default'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-black">Sổ tay ôn câu làm sai</h3>
-                    <p className="text-xs font-bold opacity-90">
-                      {wrongQuestions.length > 0
-                        ? `Có ${wrongQuestions.length} câu đang chờ bé chinh phục lại!`
-                        : 'Tuyệt vời! Bé chưa có lỗi sai nào cần ôn.'}
-                    </p>
-                  </div>
-                  <Brain className="w-10 h-10 shrink-0" />
-                </button>
-              </div>
-            </div>
-          ) : activeTab === 'advanced' ? (
-            <div className="p-4 sm:p-6 space-y-4 animate-pop">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-800">Đấu trường Nâng cao</h2>
-                  <p className="text-xs font-bold text-slate-500">Thử thách tư duy & Thi thử 10 phút</p>
-                </div>
-                <select
-                  value={selectedGrade}
-                  onChange={(e) => setSelectedGrade(Number(e.target.value) as Grade)}
-                  className="px-3 py-2 rounded-2xl bg-white border-2 border-violet-200 font-black text-sm text-violet-700"
-                >
-                  {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
-                    <option key={g} value={g}>
-                      Lớp {g}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => launchDynamic('exam')}
-                className="btn-3d btn-shine w-full p-5 rounded-3xl bg-gradient-to-r from-indigo-500 to-purple-600 border-purple-800 text-white text-left flex items-center justify-between gap-4 shadow-md cursor-pointer"
-              >
-                <div className="space-y-1">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[11px] font-black">
-                    ⏱️ 10 phút · Chấm thang 10
-                  </span>
-                  <h3 className="text-xl font-black">Thi thử Tổng hợp Lớp {selectedGrade}</h3>
-                  <p className="text-xs font-bold text-indigo-100">10 câu trộn 3 môn Toán, Tiếng Việt, Tiếng Anh</p>
-                </div>
-                <FileCheck2 className="w-11 h-11 shrink-0" />
-              </button>
-
-              {/* Vertical Slice Demos (Phase 1 — Interactive SVG + Skill Tracking + Scaffold) */}
-              <div className="p-4 rounded-3xl bg-[#FAF8F5] border-2 border-teal-200 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-black uppercase">
-                      🐉 Rồng Bim · Lát cắt mẫu Pha 1
-                    </span>
-                    <h3 className="text-base font-black text-slate-800 mt-0.5">
-                      Học trực quan tương tác & Đo kỹ năng thật
-                    </h3>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDynamicMode(null);
-                      setActiveLesson(SLICE_GRADE1_ADD10);
-                    }}
-                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-teal-50 border-2 border-teal-300 text-left transition-all cursor-pointer"
-                  >
-                    <p className="text-[11px] font-black text-teal-700 uppercase">Lớp 1–2 · Khung 10 ô</p>
-                    <p className="text-sm font-black text-slate-800 mt-0.5">Cộng trong phạm vi 10</p>
-                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                      Bí kíp 10s · Chạm đếm · Câu đệm khi sai
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDynamicMode(null);
-                      setActiveLesson(SLICE_GRADE4_EQUIV_FRACTIONS);
-                    }}
-                    className="min-h-[68px] p-4 rounded-2xl bg-white hover:bg-violet-50 border-2 border-violet-300 text-left transition-all cursor-pointer"
-                  >
-                    <p className="text-[11px] font-black text-violet-700 uppercase">Lớp 3–5 · Thanh/Bánh SVG</p>
-                    <p className="text-sm font-black text-slate-800 mt-0.5">Phân số bằng nhau</p>
-                    <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                      Chạm tô màu · Chia nhỏ phần · Báo cáo kỹ năng
-                    </p>
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {advancedLessons.map((lesson) => {
-                  const meta = SUBJECTS[lesson.subject];
-                  const prog = progressMap[lesson.id];
-                  return (
-                    <div
-                      key={lesson.id}
-                      className="card-game bg-white rounded-3xl border-2 border-slate-200/80 p-4 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={meta.image}
-                          alt={meta.name}
-                          className="w-14 h-14 rounded-2xl object-cover border border-slate-100 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${meta.badgeBg}`}>
-                              {meta.shortName}
-                            </span>
-                            <div className="flex items-center">
-                              {[1, 2, 3].map((s) => (
-                                <Star
-                                  key={s}
-                                  className={`w-3.5 h-3.5 ${
-                                    prog && s <= prog.stars
-                                      ? 'text-amber-400 fill-amber-400'
-                                      : 'text-slate-200 fill-slate-100'
-                                  }`}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                          <h4 className="font-black text-slate-800 text-sm sm:text-base leading-snug line-clamp-2 mt-0.5">
-                            {lesson.title}
-                          </h4>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDynamicMode(null);
-                          setActiveLesson(lesson);
-                        }}
-                        className="btn-3d px-4 py-2.5 rounded-2xl bg-violet-600 border-violet-800 text-white font-black text-xs shrink-0 cursor-pointer"
-                      >
-                        Đấu Boss
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <SagaMap grade={selectedGrade} subject={selectedSubject} stages={stages} progress={progressMap}
+              claimed={claimedTreasures} selectGrade={setSelectedGrade} selectSubject={setSelectedSubject}
+              start={startStage} review={launchWrongReview} mistakes={wrongQuestions.length}
+              practice={() => {
+                const final = stages[14];
+                const build = () => ({...final.build(), id: `practice-${selectedGrade}-${selectedSubject}`, title: 'Luyện tiếp', isExam: false, questions: final.build().questions.slice(0,5).map(q=>({...q,isReviewQuestion:true}))});
+                startStage({...final, build});
+              }} />
           ) : activeTab === 'rewards' ? (
             <div className="p-4 sm:p-6">
               <AchievementsView
@@ -852,7 +499,7 @@ export function App() {
 
         {/* BOTTOM CANDY CRUSH STYLE 5-TAB DOCK */}
         <nav className="candy-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-1.5 py-1.5">
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-3 gap-1">
             {bottomTabs.map((tab) => {
               const active = activeTab === tab.id && !activeLesson;
               return (
@@ -862,7 +509,7 @@ export function App() {
                   onClick={() => {
                     setActiveLesson(null);
                     setShowBubbleGame(false);
-                    setDynamicMode(null);
+                    setStage(null);
                     setActiveTab(tab.id);
                   }}
                   className={`relative flex flex-col items-center justify-center py-2 rounded-2xl transition-all cursor-pointer focus:outline-none ${
@@ -892,12 +539,6 @@ export function App() {
       </div>
 
       {/* Modals */}
-      <CarryMathModal
-        open={showCarryModal}
-        onClose={() => setShowCarryModal(false)}
-        onSelect={handleSelectCarryDifficulty}
-      />
-
       <PetRoomModal
         open={showPetRoom}
         childName={user.childName}

@@ -635,7 +635,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         </button>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {stage === 'quiz' && lesson.isExam && (
+          {stage === 'quiz' && lesson.isExam && !!lesson.timeLimitSeconds && (
             <span
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-black border ${
                 remainingSeconds <= 60
@@ -731,7 +731,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   : 'bg-sky-500 border-sky-700'
               }`}
             >
-              {lesson.isExam ? 'Bắt đầu tính giờ' : 'Bắt đầu chinh phục'}
+              {lesson.timeLimitSeconds ? 'Bắt đầu tính giờ' : 'Bắt đầu chinh phục'}
               <ArrowRight className="w-5 h-5" />
             </button>
           </div>

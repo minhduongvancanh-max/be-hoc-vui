@@ -45,7 +45,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   onFinish,
 }) => {
   const [phase, setPhase] = useState<'playing' | 'done'>('playing');
-  const [speedMode, setSpeedMode] = useState<boolean>(grade >= 3);
+  const [speedMode, setSpeedMode] = useState<boolean>(false);
   const [roundIdx, setRoundIdx] = useState(0);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -76,16 +76,16 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       }));
 
     const otherQs = allLessons
-      .filter((l) => l.grade === grade)
+      .filter((l) => l.grade === grade && l.subject === subject)
       .flatMap((l) => l.questions)
-      .filter((q) => q.type === 'choice' && q.options && q.options.length >= 2 && q.prompt.length < 110)
+      .filter((q) => q.type === 'choice' && q.options && q.options.length >= 2)
       .map((q) => ({
         prompt: q.prompt,
         options: q.options!,
         correctAnswer: q.correctAnswer,
       }));
 
-    const combined = subject === 'math' ? [...mathQs, ...otherQs] : [...otherQs, ...mathQs];
+    const combined = subject === 'math' ? [...mathQs, ...otherQs] : otherQs;
     return shuffle(combined).slice(0, 12);
   }, [grade, subject, seed]);
 
@@ -190,20 +190,6 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
         </button>
 
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          {grade >= 3 && (
-            <button
-              type="button"
-              onClick={() => setSpeedMode((v) => !v)}
-              className={`px-3 py-1.5 rounded-full font-black text-xs border-2 cursor-pointer ${
-                speedMode
-                  ? 'bg-sky-50 border-sky-300 text-sky-700'
-                  : 'bg-teal-50 border-teal-300 text-teal-700'
-              }`}
-            >
-              {speedMode ? '⏱️ Tốc độ: BẬT' : '🌿 Thư giãn'}
-            </button>
-          )}
-
           {!isRelaxedMode ? (
             <>
               <div className="flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-white border-2 border-rose-200">

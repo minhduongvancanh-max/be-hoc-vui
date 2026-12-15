@@ -16,6 +16,7 @@ export interface VerticalMathAid {
 }
 
 export interface TenFrameAid {
+  visualObject?: 'bird' | 'apple';
   a: number;
   b: number;
   op: '+' | '-';
