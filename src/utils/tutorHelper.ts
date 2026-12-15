@@ -1,0 +1,325 @@
+import { Lesson, Question, SubjectId } from '../types';
+
+export interface QuickLearnExample {
+  title: string;
+  samplePrompt: string;
+  steps: string[];
+  finalAnswer: string;
+}
+
+export interface CoachingBreakdown {
+  mistakeNote: string;
+  steps: string[];
+  correctAnswer: string;
+  spokenScript: string;
+}
+
+function shuffleArr<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function makeNumericDistractors(answer: number, count = 3): string[] {
+  const set = new Set<number>([answer]);
+  const deltas = [-3, -2, -1, 1, 2, 3, 4, -4, 5, 10, -10];
+  for (const d of shuffleArr(deltas)) {
+    if (set.size >= count + 1) break;
+    const cand = answer + d;
+    if (cand >= 0 && cand !== answer) set.add(cand);
+  }
+  let fallback = answer + 1;
+  while (set.size < count + 1) {
+    set.add(fallback++);
+  }
+  return shuffleArr(Array.from(set).map(String));
+}
+
+/**
+ * Generates a worked example with DIFFERENT numbers from the actual lesson questions
+ * so the child learns the method first before solving the stage.
+ */
+export function buildQuickLearnExample(lesson: Lesson): QuickLearnExample {
+  const q0 = lesson.questions[0];
+
+  if (lesson.subject === 'math') {
+    const promptText = q0?.prompt || '';
+    const hasMultiply = promptText.includes('×') || promptText.includes('*');
+    const hasDivide = promptText.includes(':') || promptText.includes('÷');
+    const hasCompare = promptText.includes('so sánh') || promptText.includes('lớn hơn') || promptText.includes('nhỏ hơn') || promptText.includes('điền dấu');
+    const hasMissing = promptText.includes('□') || promptText.includes('...') || promptText.includes('tìm số');
+    const hasMinus = promptText.includes('-') || promptText.includes('−');
+
+    if (hasCompare) {
+      return {
+        title: 'Ví dụ mẫu: So sánh hai số / biểu thức',
+        samplePrompt: 'So sánh: 6 + 4 ... 9',
+        steps: [
+          'Bước 1: Tính giá trị từng vế trước: 6 + 4 = 10.',
+          'Bước 2: So sánh hai kết quả: 10 lớn hơn 9.',
+          'Bước 3: Chọn dấu > (mở miệng về phía số lớn hơn).',
+        ],
+        finalAnswer: '6 + 4 > 9',
+      };
+    }
+
+    if (hasMissing) {
+      return {
+        title: 'Ví dụ mẫu: Tìm số còn thiếu',
+        samplePrompt: 'Tìm số thích hợp: 5 + □ = 12',
+        steps: [
+          'Bước 1: Đọc kỹ xem tổng là bao nhiêu (tổng là 12) và đã biết số nào (đã biết 5).',
+          'Bước 2: Đếm thêm từ 5 đến 12 hoặc lấy 12 trừ 5: 12 - 5 = 7.',
+          'Bước 3: Thử lại: 5 + 7 = 12 (đúng!).',
+        ],
+        finalAnswer: '□ = 7',
+      };
+    }
+
+    if (hasMultiply) {
+      const a = lesson.grade <= 2 ? 3 : 6;
+      const b = lesson.grade <= 2 ? 4 : 7;
+      return {
+        title: 'Ví dụ mẫu: Phép nhân nhanh',
+        samplePrompt: `Tính: ${a} × ${b} = ?`,
+        steps: [
+          `Bước 1: Phép nhân ${a} × ${b} nghĩa là lấy ${a} lặp lại ${b} lần.`,
+          `Bước 2: Nhẩm theo bảng nhân ${a}: ${a} × ${b} = ${a * b}.`,
+          'Bước 3: Kiểm tra lại hàng đơn vị trước khi chọn đáp án.',
+        ],
+        finalAnswer: `${a * b}`,
+      };
+    }
+
+    if (hasDivide) {
+      const b = lesson.grade <= 3 ? 3 : 4;
+      const ans = lesson.grade <= 3 ? 5 : 7;
+      const a = b * ans;
+      return {
+        title: 'Ví dụ mẫu: Phép chia đều',
+        samplePrompt: `Tính: ${a} : ${b} = ?`,
+        steps: [
+          `Bước 1: Tự hỏi: ${b} nhân với mấy thì bằng ${a}?`,
+          `Bước 2: Nhẩm bảng nhân ${b}: thấy ${b} × ${ans} = ${a}.`,
+          `Bước 3: Vậy ${a} : ${b} = ${ans}.`,
+        ],
+        finalAnswer: `${ans}`,
+      };
+    }
+
+    if (hasMinus) {
+      const a = lesson.grade === 1 ? 13 : 32;
+      const b = lesson.grade === 1 ? 5 : 14;
+      return {
+        title: 'Ví dụ mẫu: Phép trừ cẩn thận',
+        samplePrompt: `Tính: ${a} - ${b} = ?`,
+        steps:
+          lesson.grade === 1
+            ? [
+                'Bước 1: Tách 5 thành 3 và 2 để trừ về tròn 10.',
+                'Bước 2: Lấy 13 - 3 = 10, rồi lấy tiếp 10 - 2 = 8.',
+                'Bước 3: Thử lại bằng phép cộng: 8 + 5 = 13 (chính xác!).',
+              ]
+            : [
+                'Bước 1: Trừ hàng đơn vị trước: 2 không trừ được 4, mượn 1 chục thành 12 - 4 = 8 (nhớ 1).',
+                'Bước 2: Trừ hàng chục: 3 - 1 - 1 (nhớ) = 1.',
+                'Bước 3: Ghép lại được 18. Thử lại: 18 + 14 = 32.',
+              ],
+        finalAnswer: `${a - b}`,
+      };
+    }
+
+    const a = lesson.grade === 1 ? 7 : 26;
+    const b = lesson.grade === 1 ? 4 : 17;
+    return {
+      title: 'Ví dụ mẫu: Cộng nhẩm từng bước',
+      samplePrompt: `Tính: ${a} + ${b} = ?`,
+      steps:
+        lesson.grade === 1
+          ? [
+              'Bước 1: Tách 4 thành 3 và 1 để ghép với 7 cho tròn 10.',
+              'Bước 2: 7 + 3 = 10, sau đó cộng tiếp 1 được 11.',
+              'Bước 3: Đọc lại phép tính 7 + 4 = 11 trước khi bấm chọn.',
+            ]
+          : [
+              'Bước 1: Cộng hàng đơn vị: 6 + 7 = 13, viết 3 nhớ 1.',
+              'Bước 2: Cộng hàng chục: 2 + 1 + 1 (nhớ) = 4.',
+              'Bước 3: Kết quả là 43.',
+            ],
+      finalAnswer: `${a + b}`,
+    };
+  }
+
+  if (lesson.subject === 'vietnamese') {
+    return {
+      title: 'Ví dụ mẫu: Đọc hiểu và chính tả',
+      samplePrompt: 'Tìm từ viết đúng chính tả: "con sông" hay "con xông"?',
+      steps: [
+        'Bước 1: Đọc to cả hai từ để phân biệt âm đầu s / x.',
+        'Bước 2: Nhớ nghĩa của từ: dòng nước chảy lớn gọi là "con sông" (viết với s).',
+        'Bước 3: Ghép vào câu: "Con sông quê em nước chảy êm đềm." → hợp nghĩa!',
+      ],
+      finalAnswer: 'con sông',
+    };
+  }
+
+  return {
+    title: 'Ví dụ mẫu: Học từ & câu Tiếng Anh',
+    samplePrompt: 'Chọn nghĩa đúng của từ "Apple"',
+    steps: [
+      'Bước 1: Bấm nút Nghe (hoặc Chậm 🐢) để nghe rõ phát âm tiếng Anh.',
+      'Bước 2: Liên hệ với hình ảnh hoặc câu quen thuộc: "I eat a red apple."',
+      'Bước 3: "Apple" có nghĩa là Quả táo!',
+    ],
+    finalAnswer: 'Quả táo',
+  };
+}
+
+/**
+ * Breaks down feedback into 3 clear pedagogical parts when a child answers wrongly:
+ * 1) Where they went wrong
+ * 2) Step-by-step way to solve it
+ * 3) The correct answer
+ */
+export function buildStepByStepCoaching(
+  question: Question,
+  userAnswer: string,
+  subject: SubjectId
+): CoachingBreakdown {
+  const trimmedUser = userAnswer.trim();
+  const correct = question.correctAnswer;
+
+  let mistakeNote = '';
+  if (question.type === 'match') {
+    mistakeNote = 'Con đã ghép nhầm quá 2 lần nên Bim chưa tính điểm câu này. Mình cần đọc kỹ từng cặp trước khi chạm nhé.';
+  } else if (trimmedUser) {
+    const uNum = Number(trimmedUser.replace(',', '.'));
+    const cNum = Number(correct.replace(',', '.'));
+    if (subject === 'math' && Number.isFinite(uNum) && Number.isFinite(cNum) && uNum !== cNum) {
+      const diff = Math.abs(uNum - cNum);
+      mistakeNote =
+        uNum > cNum
+          ? `Con chọn "${trimmedUser}", lớn hơn kết quả đúng ${diff} đơn vị.`
+          : `Con chọn "${trimmedUser}", nhỏ hơn kết quả đúng ${diff} đơn vị.`;
+    } else {
+      mistakeNote = `Con vừa chọn "${trimmedUser}", chưa khớp với yêu cầu của đề bài.`;
+    }
+  } else {
+    mistakeNote = 'Câu này con làm chưa chính xác, mình cùng xem lại cách làm nhé.';
+  }
+
+  const steps: string[] = [];
+  if (question.hint && question.hint.trim()) {
+    steps.push(`Gợi ý cách nghĩ: ${question.hint.trim()}`);
+  }
+  if (question.explanation && question.explanation.trim()) {
+    const cleanExp = question.explanation.trim();
+    if (cleanExp !== correct) {
+      steps.push(`Giải thích chi tiết: ${cleanExp}`);
+    } else if (question.type === 'order') {
+      steps.push(`Thứ tự đúng khi xếp lần lượt là: ${correct}.`);
+    }
+  }
+  if (steps.length === 0) {
+    steps.push(`Đọc kỹ lại đề bài và kiểm tra từng bước để tìm ra "${correct}".`);
+  }
+
+  const spokenScript = `${mistakeNote} ${steps.join(' ')} Đáp án đúng là ${correct}.`;
+
+  return {
+    mistakeNote,
+    steps,
+    correctAnswer: correct,
+    spokenScript,
+  };
+}
+
+/**
+ * Creates a same-skill variant question with fresh numbers (for pure arithmetic)
+ * or shuffled options/tokens (for language/visual questions) for the mandatory
+ * end-of-stage Mastery Retry Loop.
+ */
+export function buildMasteryVariant(question: Question, retryRound: number): Question {
+  // Pattern 1: Simple arithmetic "A + B = ?" / "A - B = ?" / "A × B = ?"
+  const arithMatch = question.prompt.match(/(\d+)\s*([+\-−×x])\s*(\d+)\s*=\s*\?/);
+  if (arithMatch && !question.visual && !question.tenFrame && !question.interactiveTenFrame && !question.verticalMath && !question.fractionVisual) {
+    const origA = Number(arithMatch[1]);
+    const op = arithMatch[2];
+    const origB = Number(arithMatch[3]);
+    const shift = retryRound === 1 ? 1 : 2;
+    let newA = origA + shift;
+    let newB = origB;
+    let ans = 0;
+    let opLabel = op;
+
+    if (op === '+') {
+      ans = newA + newB;
+      opLabel = '+';
+    } else if (op === '-' || op === '−') {
+      newA = Math.max(origA + shift, origB + 1);
+      ans = newA - newB;
+      opLabel = '-';
+    } else {
+      newA = origA;
+      newB = Math.max(2, origB + (origB >= 9 ? -1 : 1));
+      ans = newA * newB;
+      opLabel = '×';
+    }
+
+    const newPrompt = question.prompt.replace(arithMatch[0], `${newA} ${opLabel} ${newB} = ?`);
+    const newCorrect = String(ans);
+    const newOptions = question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined;
+
+    return {
+      ...question,
+      id: `${question.id}-retry-${retryRound}`,
+      prompt: newPrompt,
+      options: newOptions,
+      correctAnswer: newCorrect,
+      acceptedAnswers: [newCorrect],
+      explanation: `Tính từng bước: ${newA} ${opLabel} ${newB} = ${ans}.`,
+      scaffoldQuestion: undefined,
+      isReviewQuestion: true,
+    };
+  }
+
+  // Pattern 2: Missing number "A + □ = C"
+  const missingMatch = question.prompt.match(/(\d+)\s*\+\s*□\s*=\s*(\d+)/);
+  if (missingMatch && !question.balanceScale && !question.numberLine) {
+    const origA = Number(missingMatch[1]);
+    const origC = Number(missingMatch[2]);
+    const shift = retryRound === 1 ? 1 : 2;
+    const newA = origA + shift;
+    const newC = origC + shift + 1;
+    const ans = newC - newA;
+    if (ans > 0) {
+      const newPrompt = question.prompt.replace(missingMatch[0], `${newA} + □ = ${newC}`);
+      const newCorrect = String(ans);
+      return {
+        ...question,
+        id: `${question.id}-retry-${retryRound}`,
+        prompt: newPrompt,
+        options: question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined,
+        correctAnswer: newCorrect,
+        acceptedAnswers: [newCorrect],
+        hint: `Lấy tổng ${newC} trừ đi ${newA} nhé!`,
+        explanation: `Vì ${newA} + ${ans} = ${newC} nên số cần tìm là ${ans}.`,
+        scaffoldQuestion: undefined,
+        isReviewQuestion: true,
+      };
+    }
+  }
+
+  // Fallback for language / visual / special questions: shuffle options or orderTokens so child cannot memorize button position
+  return {
+    ...question,
+    id: `${question.id}-retry-${retryRound}`,
+    options: question.options ? shuffleArr(question.options) : undefined,
+    orderTokens: question.orderTokens ? shuffleArr(question.orderTokens) : undefined,
+    scaffoldQuestion: undefined,
+    isReviewQuestion: true,
+  };
+}

@@ -383,6 +383,7 @@ export function SagaMap({
         {/* Layer 5: All Stage Nodes placed continuously along the winding road */}
         {stages.map((s, idx) => {
           const isDone = done(s);
+          const bestStars = s.activity === 'chest' ? 0 : Math.min(3, Math.max(0, progress[s.id]?.stars ?? 0));
           const isCurrent = s.number === current;
           const isLocked = (!isDone && !isCurrent && !(idx > 0 && done(stages[idx - 1]))) || (isDone && s.activity === 'chest');
           const { x, y } = allPoints[idx];
@@ -425,9 +426,15 @@ export function SagaMap({
                       ? 'mc-node-done'
                       : 'mc-node-locked'
                   } ${isSpecial ? 'mc-node-special' : ''}`}
-                  title={`Ải ${s.number}: ${s.title}`}
+                  title={
+                    isDone && s.activity === 'chest'
+                      ? `Ải ${s.number}: ${s.title} (+3 sao thưởng)`
+                      : isDone
+                      ? `Ải ${s.number}: ${s.title} (${bestStars}/3 sao)`
+                      : `Ải ${s.number}: ${s.title}`
+                  }
                 >
-                  {isDone && (
+                  {isDone && s.activity !== 'chest' && bestStars === 3 && (
                     <span className="mc-node-crown" aria-hidden="true">
                       👑
                     </span>
@@ -444,12 +451,34 @@ export function SagaMap({
                     <span className="text-2xl leading-none font-black">{s.number}</span>
                   )}
                   <span className="sr-only">
-                    {isDone ? '✓' : 'Ải'} {s.number} {s.title}
+                    {isDone
+                      ? s.activity === 'chest'
+                        ? `✓ Đã mở rương (+3 sao thưởng)`
+                        : `✓ ${bestStars}/3 sao`
+                      : 'Ải'}{' '}
+                    {s.number} {s.title}
                   </span>
 
-                  {isDone && (
-                    <span className="mc-node-stars" aria-hidden="true">
-                      ⭐⭐⭐
+                  {isDone && s.activity !== 'chest' && (
+                    <span
+                      className="mc-node-stars"
+                      data-stars={bestStars}
+                      aria-hidden="true"
+                    >
+                      {[1, 2, 3].map((starIdx) => (
+                        <span
+                          key={starIdx}
+                          className={starIdx <= bestStars ? 'mc-star-filled' : 'mc-star-empty'}
+                        >
+                          {starIdx <= bestStars ? '⭐' : '☆'}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+
+                  {isDone && s.activity === 'chest' && (
+                    <span className="mc-node-chest-badge" aria-hidden="true">
+                      +3⭐
                     </span>
                   )}
                 </button>

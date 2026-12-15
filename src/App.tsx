@@ -234,7 +234,7 @@ export function App() {
       setClaimedTreasures(res.claimedTreasures);
       setConfettiActive(true);
       playSuccessFanfare();
-      setTreasureToast(`🎁 Mở Rương Kho Báu thành công! +${res.bonusStars} sao vàng!`);
+      setTreasureToast(`🎁 Mở Rương Kho Báu thành công! +${res.bonusStars} sao thưởng (vào ví)!`);
       window.setTimeout(() => {
         setConfettiActive(false);
         setTreasureToast('');

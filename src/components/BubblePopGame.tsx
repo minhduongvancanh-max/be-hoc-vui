@@ -20,6 +20,8 @@ interface RoundItem {
   prompt: string;
   options: string[];
   correctAnswer: string;
+  hint?: string;
+  explanation?: string;
 }
 
 const BUBBLE_STYLES = [
@@ -53,6 +55,11 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   const [timeLeft, setTimeLeft] = useState(45);
   const [poppedText, setPoppedText] = useState<string | null>(null);
   const [wrongOpt, setWrongOpt] = useState<string | null>(null);
+  const [coachTip, setCoachTip] = useState<string | null>(null);
+  const [inRetryPhase, setInRetryPhase] = useState(false);
+  const [retryRounds, setRetryRounds] = useState<RoundItem[]>([]);
+  const [retryIdx, setRetryIdx] = useState(0);
+  const [retryFixedCount, setRetryFixedCount] = useState(0);
   const [earnedStars, setEarnedStars] = useState(0);
   const [seed, setSeed] = useState(0);
 
@@ -62,6 +69,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   const finishedRef = useRef(false);
   const missedRound = useRef(false);
   const lockedRound = useRef(false);
+  const missedItemsRef = useRef<RoundItem[]>([]);
   const advanceTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
   const scoreRef = useRef(0);
@@ -77,6 +85,8 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
         prompt: q.prompt,
         options: q.options!,
         correctAnswer: q.correctAnswer,
+        hint: q.hint,
+        explanation: q.explanation,
       }));
 
     const otherQs = allLessons
@@ -87,13 +97,17 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
         prompt: q.prompt,
         options: q.options!,
         correctAnswer: q.correctAnswer,
+        hint: q.hint,
+        explanation: q.explanation,
       }));
 
     const combined = subject === 'math' ? [...mathQs, ...otherQs] : otherQs;
     return shuffle(combined).slice(0, 12);
   }, [grade, subject, seed]);
 
-  const currentRound = rounds[roundIdx];
+  const activeList = inRetryPhase ? retryRounds : rounds;
+  const activeIdx = inRetryPhase ? retryIdx : roundIdx;
+  const currentRound = activeList[activeIdx];
 
   async function finishGame(finalScore: number, elapsed: number) {
     if (finishedRef.current) return;
@@ -136,36 +150,78 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
     if (opt === currentRound.correctAnswer) {
       playCorrectSound();
       lockedRound.current = true;
-      const nextScore = score + (missedRound.current ? 0 : 1);
-      scoreRef.current = nextScore;
-      setScore(nextScore);
-      if (!missedRound.current) setCombo((c) => c + 1);
+      setCoachTip(null);
+      setWrongOpt(null);
+
+      let nextScore = scoreRef.current;
+      if (!inRetryPhase) {
+        nextScore = scoreRef.current + (missedRound.current ? 0 : 1);
+        scoreRef.current = nextScore;
+        setScore(nextScore);
+        if (!missedRound.current) setCombo((c) => c + 1);
+      } else if (!missedRound.current) {
+        setRetryFixedCount((c) => c + 1);
+      }
       setPoppedText(opt);
 
       advanceTimer.current = window.setTimeout(() => {
         setPoppedText(null);
-        if (roundIdx + 1 >= rounds.length) {
-          const elapsed = isRelaxedMode
-            ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
-            : 45 - timeLeft;
-          finishGame(nextScore, elapsed);
+        if (!inRetryPhase) {
+          if (roundIdx + 1 >= rounds.length) {
+            if (missedItemsRef.current.length > 0) {
+              const reviewQueue = missedItemsRef.current.map((item) => ({
+                ...item,
+                options: shuffle(item.options),
+              }));
+              setRetryRounds(reviewQueue);
+              setRetryIdx(0);
+              setInRetryPhase(true);
+              missedRound.current = false;
+              lockedRound.current = false;
+            } else {
+              const elapsed = isRelaxedMode
+                ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
+                : 45 - timeLeft;
+              finishGame(nextScore, elapsed);
+            }
+          } else {
+            missedRound.current = false;
+            lockedRound.current = false;
+            setRoundIdx((i) => i + 1);
+          }
         } else {
-          missedRound.current = false;
-          lockedRound.current = false;
-          setRoundIdx((i) => i + 1);
+          if (retryIdx + 1 >= retryRounds.length) {
+            const elapsed = isRelaxedMode
+              ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
+              : 45 - timeLeft;
+            finishGame(scoreRef.current, elapsed);
+          } else {
+            missedRound.current = false;
+            lockedRound.current = false;
+            setRetryIdx((i) => i + 1);
+          }
         }
       }, 420);
     } else {
+      if (!missedRound.current && !inRetryPhase) {
+        if (!missedItemsRef.current.some((item) => item.prompt === currentRound.prompt)) {
+          missedItemsRef.current = [...missedItemsRef.current, currentRound];
+        }
+      }
       missedRound.current = true;
       playWrongSound();
       setCombo(0);
       setWrongOpt(opt);
-      window.setTimeout(() => setWrongOpt(null), 1200);
-      if (!isRelaxedMode) {
+      const guidance =
+        currentRound.hint ||
+        currentRound.explanation ||
+        'Đọc kỹ đề bài và tính chậm lại từng bước rồi chọn bóng đúng nhé!';
+      setCoachTip(`💡 Bim gợi ý: ${guidance}`);
+      if (!isRelaxedMode && !inRetryPhase) {
         const nextHearts = hearts - 1;
         setHearts(nextHearts);
         if (nextHearts <= 0) {
-          finishGame(score, 45 - timeLeft);
+          finishGame(scoreRef.current, 45 - timeLeft);
         }
       }
     }
@@ -174,6 +230,12 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   function handleReplay() {
     missedRound.current = false;
     lockedRound.current = false;
+    missedItemsRef.current = [];
+    setInRetryPhase(false);
+    setRetryRounds([]);
+    setRetryIdx(0);
+    setRetryFixedCount(0);
+    setCoachTip(null);
     setEarnedStars(0);
     finishedRef.current = false;
     startedAtRef.current = Date.now();
@@ -248,11 +310,17 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
 
           {/* Question Wooden Plank Banner */}
           <div className="relative z-10 bg-[#fffaf0] rounded-xl border-[3px] border-[#6b4423] shadow-[0_4px_0_#4a2c12] p-4 text-center space-y-1.5">
-            <div className="flex items-center justify-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md bg-[#fde68a] border-2 border-[#78350f] text-[#451a03] text-[11px] font-black">
-                🎈 Bắn Bóng Kiến Thức · Lớp {grade}
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <span className={`px-2.5 py-0.5 rounded-md border-2 text-[11px] font-black ${
+                inRetryPhase
+                  ? 'bg-amber-200 border-amber-700 text-amber-950'
+                  : 'bg-[#fde68a] border-[#78350f] text-[#451a03]'
+              }`}>
+                {inRetryPhase
+                  ? `🧠 Ôn lại câu vừa nhầm (${retryIdx + 1}/${retryRounds.length})`
+                  : `🎈 Bắn Bóng Kiến Thức · Câu ${roundIdx + 1}/${rounds.length}`}
               </span>
-              {combo >= 2 && (
+              {combo >= 2 && !inRetryPhase && (
                 <span className="px-2.5 py-0.5 rounded-full bg-orange-500 text-white text-[11px] font-black animate-pop">
                   🔥 Combo x{combo}!
                 </span>
@@ -261,6 +329,11 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
             <h3 className="text-base sm:text-xl font-black text-slate-800 leading-snug">
               {currentRound.prompt}
             </h3>
+            {coachTip && (
+              <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs sm:text-sm font-bold text-left animate-pop">
+                {coachTip}
+              </div>
+            )}
           </div>
 
           {/* Floating Candy Bubbles Grid */}
@@ -294,8 +367,12 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
           </div>
 
           <p className="relative z-10 text-center text-xs font-extrabold text-sky-900/75">
-            {wrongOpt ? 'Bim cùng em đọc lại câu hỏi nhé!' : isRelaxedMode
-              ? 'Chạm từ tốn vào quả bóng mang đáp án đúng — sai vẫn được thử lại thoải mái!'
+            {inRetryPhase
+              ? 'Bim ôn lại câu con vừa nhầm để con chắc chắn hiểu bài nhé!'
+              : coachTip
+              ? 'Đọc gợi ý của Bim ở trên rồi chọn lại quả bóng đúng nhé (câu này 0 điểm nhưng giúp con nhớ bài)!'
+              : isRelaxedMode
+              ? 'Chạm vào quả bóng mang đáp án đúng ngay lần đầu để ghi điểm!'
               : 'Chạm thật nhanh vào quả bóng mang đáp án đúng trước khi hết giờ!'}
           </p>
         </div>
@@ -309,6 +386,11 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
             <p className="text-slate-600 font-bold text-base">
               Bé chọn đúng ngay lần đầu <span className="text-pink-600 font-black">{score}/{rounds.length} câu</span>!
             </p>
+            {retryRounds.length > 0 && (
+              <p className="text-emerald-700 font-extrabold text-sm">
+                🧠 Vòng ôn lại: bé đã tự sửa đúng {retryFixedCount}/{retryRounds.length} câu từng nhầm!
+              </p>
+            )}
           </div>
 
           <div className="flex items-center justify-center gap-2">

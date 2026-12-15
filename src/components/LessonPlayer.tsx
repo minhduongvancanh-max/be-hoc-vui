@@ -31,6 +31,12 @@ import {
 } from './InteractiveSliceVisuals';
 import { BIM_LINES } from '../data/verticalSlices';
 import { createClientEventId, enqueueAndSyncAttempt } from '../utils/attemptQueue';
+import {
+  buildMasteryVariant,
+  buildQuickLearnExample,
+  buildStepByStepCoaching,
+  CoachingBreakdown,
+} from '../utils/tutorHelper';
 
 interface LessonPlayerProps {
   lesson: Lesson;
@@ -131,8 +137,31 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     line: string;
   } | null>(null);
 
+  // Pedagogical Mastery Loop & Worked Example states
+  const quickExample = useMemo(() => buildQuickLearnExample(lesson), [lesson]);
+  const [introStepIdx, setIntroStepIdx] = useState<number>(1);
+  const [coachingBreakdown, setCoachingBreakdown] = useState<CoachingBreakdown | null>(null);
+  const [inMasteryRetry, setInMasteryRetry] = useState<boolean>(false);
+  const [masteryQueue, setMasteryQueue] = useState<{ question: Question; retryCount: number }[]>([]);
+  const [masteryIdx, setMasteryIdx] = useState<number>(0);
+  const [masteryFixedCount, setMasteryFixedCount] = useState<number>(0);
+  const wrongInSessionRef = useRef<Question[]>([]);
+  const masteryTotalRef = useRef<number>(0);
+  const coachingPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (stage === 'quiz' && isChecked && !isCorrect && !scaffoldMode) {
+      const t = window.setTimeout(() => {
+        coachingPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 120);
+      return () => window.clearTimeout(t);
+    }
+  }, [stage, isChecked, isCorrect, scaffoldMode]);
+
   const subjectMeta = SUBJECTS[lesson.subject];
-  const currentQ = lesson.questions[currentIdx];
+  const currentQ = inMasteryRetry ? masteryQueue[masteryIdx]?.question : lesson.questions[currentIdx];
+  const activeTotalCount = inMasteryRetry ? masteryQueue.length : lesson.questions.length;
+  const activeDisplayIdx = inMasteryRetry ? masteryIdx : currentIdx;
 
   useEffect(() => {
     scoreRef.current = score;
@@ -179,6 +208,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setMatchMistakes(0);
     setPickedIndices([]);
     setRemainingSeconds(lesson.timeLimitSeconds || 0);
+    setIntroStepIdx(1);
+    setCoachingBreakdown(null);
+    setInMasteryRetry(false);
+    setMasteryQueue([]);
+    setMasteryIdx(0);
+    setMasteryFixedCount(0);
+    wrongInSessionRef.current = [];
+    masteryTotalRef.current = 0;
     finishedRef.current = false;
   }, [lesson.id, lesson.timeLimitSeconds]);
 
@@ -243,7 +280,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     const lang = currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN';
     const t = window.setTimeout(() => speak(text, lang), 250);
     return () => window.clearTimeout(t);
-  }, [stage, currentIdx, autoRead]);
+  }, [stage, currentIdx, masteryIdx, inMasteryRetry, autoRead]);
 
   function startSpeakingPractice() {
     if (!currentQ) return;
@@ -336,6 +373,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setScaffoldCorrect(false);
     setSelfCorrectedBadge(false);
     setBimFeedback(null);
+    setCoachingBreakdown(null);
   }
 
   function startQuiz() {
@@ -343,7 +381,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     finishedRef.current = false;
     setCurrentIdx(0);
     setScore(0);
+    scoreRef.current = 0;
     setCombo(0);
+    setInMasteryRetry(false);
+    setMasteryQueue([]);
+    setMasteryIdx(0);
+    setMasteryFixedCount(0);
+    wrongInSessionRef.current = [];
+    masteryTotalRef.current = 0;
     setRemainingSeconds(lesson.timeLimitSeconds || 0);
     resetQuestionState();
     setStage('quiz');
@@ -508,10 +553,20 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     checkedAtRef.current = Date.now();
     setIsChecked(true);
     if (ok) {
-      setScore((s) => s + 1);
+      setCoachingBreakdown(null);
+      if (!inMasteryRetry) {
+        setScore((s) => s + 1);
+      } else {
+        setMasteryFixedCount((c) => c + 1);
+      }
       celebrateAnswer(source);
       playCorrectSound();
-      if (scaffoldUsedRef.current) {
+      if (inMasteryRetry) {
+        const line = 'Tuyệt vời! Con đã hiểu cách làm và tự sửa đúng câu này rồi!';
+        setSelfCorrectedBadge(true);
+        setBimFeedback({ mood: 'clap', line });
+        if (autoRead) speak(line, 'vi-VN');
+      } else if (scaffoldUsedRef.current) {
         setSelfCorrectedBadge(true);
         setBimFeedback({ mood: 'clap', line: BIM_LINES.selfCorrected });
         if (autoRead) speak(BIM_LINES.selfCorrected, 'vi-VN');
@@ -533,7 +588,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       }
     } else {
       setCombo(0);
-      if (currentQ.scaffoldQuestion && !scaffoldUsedRef.current) {
+      if (!inMasteryRetry && currentQ.scaffoldQuestion && !scaffoldUsedRef.current) {
         playGentleBoong();
         scaffoldUsedRef.current = true;
         setScaffoldMode(true);
@@ -544,10 +599,23 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         if (autoRead) speak(BIM_LINES.scaffoldStart, 'vi-VN');
       } else {
         playGentleBoong();
+        const coach = buildStepByStepCoaching(currentQ, answerToCheck, lesson.subject);
+        setCoachingBreakdown(coach);
         setBimFeedback({ mood: 'encourage', line: BIM_LINES.wrongGentle });
-        if (autoRead && currentQ.skillId) speak(BIM_LINES.wrongGentle, 'vi-VN');
+        if (autoRead) speak(coach.spokenScript, 'vi-VN');
+        if (!inMasteryRetry) {
+          if (!wrongInSessionRef.current.some((q) => q.id === currentQ.id)) {
+            wrongInSessionRef.current = [...wrongInSessionRef.current, currentQ];
+          }
+        } else {
+          const item = masteryQueue[masteryIdx];
+          if (item && item.retryCount < 2) {
+            const extraVariant = buildMasteryVariant(item.question, item.retryCount + 1);
+            setMasteryQueue((prev) => [...prev, { question: extraVariant, retryCount: item.retryCount + 1 }]);
+          }
+        }
       }
-      if (!lesson.isReview && onWrongAnswer) {
+      if (!lesson.isReview && !inMasteryRetry && onWrongAnswer) {
         onWrongAnswer(currentQ);
       }
     }
@@ -570,15 +638,27 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         checkedAtRef.current = Date.now();
         setIsChecked(true);
         if (cleanPass) {
-          setScore((s) => s + 1);
+          setCoachingBreakdown(null);
+          if (!inMasteryRetry) {
+            setScore((s) => s + 1);
+          } else {
+            setMasteryFixedCount((c) => c + 1);
+          }
           celebrateAnswer(source);
           setBimFeedback({ mood: 'clap', line: 'Bạn đã ghép đủ các cặp rồi!' });
         } else {
           setCombo(0);
+          const coach = buildStepByStepCoaching(currentQ, '', lesson.subject);
+          setCoachingBreakdown(coach);
           setBimFeedback({
             mood: 'encourage',
-            line: 'Bé ghép xong rồi nhưng nhầm quá 2 lần nên chưa được tính điểm. Lần sau chậm lại một chút nhé!',
+            line: 'Bé ghép xong rồi nhưng nhầm quá 2 lần nên chưa được tính điểm. Mình xem lại cách ghép đúng nhé!',
           });
+          if (!inMasteryRetry) {
+            if (!wrongInSessionRef.current.some((q) => q.id === currentQ.id)) {
+              wrongInSessionRef.current = [...wrongInSessionRef.current, currentQ];
+            }
+          }
         }
       }
     } else {
@@ -612,18 +692,42 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   async function nextStep() {
     stopSpeaking();
 
-    if (currentIdx + 1 < lesson.questions.length) {
-      setCurrentIdx((i) => i + 1);
+    if (!inMasteryRetry) {
+      if (currentIdx + 1 < lesson.questions.length) {
+        setCurrentIdx((i) => i + 1);
+        resetQuestionState();
+        return;
+      }
+
+      if (!lesson.isExam && wrongInSessionRef.current.length > 0) {
+        const queue = wrongInSessionRef.current.map((q) => ({
+          question: buildMasteryVariant(q, 1),
+          retryCount: 1,
+        }));
+        masteryTotalRef.current = wrongInSessionRef.current.length;
+        setMasteryQueue(queue);
+        setMasteryIdx(0);
+        setInMasteryRetry(true);
+        resetQuestionState();
+        return;
+      }
+
+      await finalizeLesson(scoreRef.current);
+      return;
+    }
+
+    if (masteryIdx + 1 < masteryQueue.length) {
+      setMasteryIdx((i) => i + 1);
       resetQuestionState();
       return;
     }
 
-    await finalizeLesson(score);
+    await finalizeLesson(scoreRef.current);
   }
 
-  // Tap anywhere on screen to advance after feedback (right/wrong + explanation) is shown
+  // Tap anywhere on screen to advance ONLY when answered correctly (when wrong, child must read coaching and tap "Con hiểu rồi")
   useEffect(() => {
-    const canAdvanceMain = stage === 'quiz' && isChecked && !scaffoldMode && !saving;
+    const canAdvanceMain = stage === 'quiz' && isChecked && isCorrect && !scaffoldMode && !saving;
     const canAdvanceScaffold = stage === 'quiz' && scaffoldMode && scaffoldChecked && !saving;
     if ((!canAdvanceMain && !canAdvanceScaffold) || showScratchpad) return;
 
@@ -646,7 +750,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
     window.addEventListener('click', handleTapAnywhere);
     return () => window.removeEventListener('click', handleTapAnywhere);
-  }, [stage, isChecked, scaffoldMode, scaffoldChecked, saving, showScratchpad, currentIdx, score]);
+  }, [stage, isChecked, isCorrect, scaffoldMode, scaffoldChecked, saving, showScratchpad, currentIdx, masteryIdx, inMasteryRetry, masteryQueue.length, score]);
 
   function formatTimer(sec: number) {
     const m = Math.floor(sec / 60);
@@ -705,11 +809,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       ) : stage === 'intro' && (
         <div className="lesson-surface rounded-3xl border shadow-xs p-6 sm:p-8 space-y-6">
           <div className="flex items-start gap-4">
-            <img
-              src={subjectMeta.image}
-              alt={subjectMeta.name}
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-slate-100 shadow-xs shrink-0"
-            />
+            <div
+              className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 ${subjectMeta.accentBg} ${subjectMeta.accentBorder} shadow-xs shrink-0 flex items-center justify-center text-4xl`}
+              aria-hidden="true"
+            >
+              {subjectMeta.emoji}
+            </div>
             <div className="space-y-1.5 min-w-0">
               <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
                 {lesson.curriculumTag}
@@ -753,20 +858,78 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </ul>
           </div>
 
+          {/* Worked Example Card: Học nhanh cùng Bim */}
+          {!lesson.isExam && (
+            <div className="rounded-2xl p-5 border-2 border-amber-200 bg-amber-50/70 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="font-black text-amber-950 text-base flex items-center gap-2">
+                  <span>🐲</span>
+                  <span>Học nhanh cùng Bim · {quickExample.title}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    unlockSpeechAudio();
+                    speak(
+                      `${quickExample.samplePrompt}. ${quickExample.steps.join(' ')}. Kết quả là ${quickExample.finalAnswer}.`,
+                      'vi-VN'
+                    );
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  Nghe ví dụ mẫu
+                </button>
+              </div>
+              <p className="text-base sm:text-lg font-black text-slate-800 bg-white px-4 py-2.5 rounded-xl border border-amber-200">
+                {quickExample.samplePrompt}
+              </p>
+              <ol className="space-y-2">
+                {quickExample.steps.slice(0, introStepIdx).map((st, idx) => (
+                  <li
+                    key={idx}
+                    className="p-2.5 rounded-xl bg-white/90 border border-amber-100 text-sm sm:text-base font-bold text-slate-700 animate-pop"
+                  >
+                    {st}
+                  </li>
+                ))}
+              </ol>
+              {introStepIdx < quickExample.steps.length ? (
+                <button
+                  type="button"
+                  onClick={() => setIntroStepIdx((v) => Math.min(quickExample.steps.length, v + 1))}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm cursor-pointer transition-colors"
+                >
+                  Xem bước tiếp theo ({introStepIdx}/{quickExample.steps.length}) →
+                </button>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-black text-sm">
+                  ✅ Kết quả mẫu: {quickExample.finalAnswer} — Con sẵn sàng tự làm bài rồi!
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
             <div className="text-sm text-slate-500 font-semibold">
               Gồm <span className="text-slate-800 font-extrabold">{lesson.questions.length} câu hỏi</span> · Khoảng {lesson.durationMinutes} phút
             </div>
             <button
               type="button"
+              disabled={!lesson.isExam && !lesson.isReview && introStepIdx < quickExample.steps.length}
               onClick={startQuiz}
-              className={`btn-3d btn-shine px-8 py-4 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2 shadow-md cursor-pointer ${
+              className={`btn-3d btn-shine px-8 py-4 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                 lesson.isExam
                   ? 'bg-violet-600 border-violet-800'
                   : 'bg-sky-500 border-sky-700'
               }`}
             >
-              {lesson.timeLimitSeconds ? 'Bắt đầu tính giờ' : 'Bắt đầu chinh phục'}
+              {lesson.timeLimitSeconds
+                ? 'Bắt đầu tính giờ'
+                : !lesson.isExam && !lesson.isReview && introStepIdx < quickExample.steps.length
+                ? 'Xem hết ví dụ mẫu để bắt đầu'
+                : 'Con hiểu cách làm rồi — Bắt đầu!'}
               <ArrowRight className="w-5 h-5" />
             </button>
           </div>
@@ -780,12 +943,22 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         >
           {/* Progress header */}
           <div className="space-y-2">
+            {inMasteryRetry && (
+              <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs sm:text-sm font-black flex items-center gap-2 animate-pop">
+                <span>🧠</span>
+                <span>
+                  Vòng Thử Lại Để Hiểu Thật: tự làm lại các câu cùng dạng vừa nhầm trước khi chốt ải!
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-sm font-bold text-slate-500">
               <span>
-                Câu {currentIdx + 1} / {lesson.questions.length}
+                {inMasteryRetry
+                  ? `Thử lại ${activeDisplayIdx + 1} / ${activeTotalCount}`
+                  : `Câu ${currentIdx + 1} / ${lesson.questions.length}`}
               </span>
               <div className="flex items-center gap-2.5">
-                {combo >= 2 && (
+                {combo >= 2 && !inMasteryRetry && (
                   <span className="lesson-combo" data-milestone={combo === 3 || combo === 5}>
                     {combo === 5 ? '🌟' : '🔥'} Combo ×{combo}
                   </span>
@@ -800,9 +973,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             <div className="relative pt-7 pb-1">
               <div className="w-full h-4 rounded-full bg-slate-100 overflow-hidden p-0.5 border border-slate-200/80">
                 <div
-                  className="relative h-full rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 transition-all duration-500 overflow-hidden"
+                  className={`relative h-full rounded-full transition-all duration-500 overflow-hidden ${
+                    inMasteryRetry
+                      ? 'bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500'
+                      : 'bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500'
+                  }`}
                   style={{
-                    width: `${Math.max(8, ((currentIdx + (isChecked ? 1 : 0)) / lesson.questions.length) * 100)}%`,
+                    width: `${Math.max(8, ((activeDisplayIdx + (isChecked ? 1 : 0)) / Math.max(1, activeTotalCount)) * 100)}%`,
                   }}
                 >
                   <div className="absolute inset-0 btn-shine" />
@@ -813,7 +990,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 style={{
                   left: `${Math.min(
                     95,
-                    Math.max(6, ((currentIdx + (isChecked ? 1 : 0)) / lesson.questions.length) * 100)
+                    Math.max(6, ((activeDisplayIdx + (isChecked ? 1 : 0)) / Math.max(1, activeTotalCount)) * 100)
                   )}%`,
                 }}
               >
@@ -1198,14 +1375,20 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </div>
           )}
 
-          {/* TYPE 4: ORDER WORDS */}
-          {!scaffoldMode && currentQ.type === 'order' && currentQ.orderTokens && (
+          {/* TYPE 4: ORDER WORDS OR NUMBERS */}
+          {!scaffoldMode && currentQ.type === 'order' && currentQ.orderTokens && (() => {
+            const isNumericOrder =
+              lesson.subject === 'math' ||
+              currentQ.orderTokens.every((t) => /^-?\d+([.,]\d+)?$/.test(t.trim()));
+            return (
             <div className={`space-y-4 ${isChecked ? 'pointer-events-none' : ''}`}>
-              {/* Sentence drop zone */}
+              {/* Drop zone */}
               <div className="min-h-[76px] p-4 rounded-2xl bg-[#FAF8F5] border-2 border-dashed border-slate-300 flex flex-wrap items-center gap-2">
                 {pickedIndices.length === 0 ? (
                   <span className="text-slate-400 font-bold text-sm">
-                    Chạm lần lượt các từ bên dưới để xếp thành câu hoàn chỉnh...
+                    {isNumericOrder
+                      ? 'Chạm lần lượt các số bên dưới theo đúng thứ tự yêu cầu...'
+                      : 'Chạm lần lượt các từ bên dưới để xếp thành câu hoàn chỉnh...'}
                   </span>
                 ) : (
                   pickedIndices.map((tokenIdx, pos) => (
@@ -1224,7 +1407,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 )}
               </div>
 
-              {/* Word bank */}
+              {/* Token bank */}
               <div className="flex flex-wrap gap-2.5">
                 {currentQ.orderTokens.map((tok, idx) => {
                   const used = pickedIndices.includes(idx);
@@ -1254,7 +1437,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     onClick={(event) => checkAnswer(event.currentTarget)}
                     className="px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white font-extrabold text-base cursor-pointer transition-colors"
                   >
-                    Kiểm tra câu
+                    {isNumericOrder ? 'Kiểm tra thứ tự' : 'Kiểm tra câu'}
                   </button>
                   {pickedIndices.length > 0 && (
                     <button
@@ -1268,7 +1451,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* Hint toggle before checking (disabled in exam mode or during scaffold) */}
           {!isChecked && !scaffoldMode && !lesson.isExam && (
@@ -1291,60 +1475,130 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </div>
           )}
 
-          {/* Feedback & Explanation (Duolingo-style slide-up panel; hidden while doing scaffold question so main answer & next button are not exposed) */}
+          {/* Feedback & Step-by-step Coaching Panel */}
           {isChecked && !scaffoldMode && (
             <div
-              className={`p-5 rounded-3xl border-2 space-y-2.5 animate-slide-up shadow-md ${
+              ref={coachingPanelRef}
+              className={`p-5 rounded-3xl border-2 space-y-3 animate-slide-up shadow-md ${
                 isCorrect
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                   : 'bg-amber-50 border-amber-300 text-amber-950'
               }`}
             >
-              <div className="flex items-center gap-2 font-black text-lg">
-                {isCorrect ? (
-                  <>
+              {isCorrect ? (
+                <>
+                  <div className="flex items-center gap-2 font-black text-lg">
                     <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                    <span>Chính xác! Bé làm giỏi lắm!</span>
-                  </>
-                ) : (
-                  <>
-                    <Lightbulb className="w-6 h-6 text-amber-700" />
                     <span>
-                      {currentQ.type === 'match'
-                        ? 'Bé đã ghép xong nhưng còn nhầm vài lần, thử cẩn thận hơn nhé!'
-                        : `Chưa đúng rồi, đáp án đúng là: ${currentQ.correctAnswer}`}
+                      {inMasteryRetry
+                        ? 'Chuẩn rồi! Con đã hiểu và tự làm đúng!'
+                        : 'Chính xác! Bé làm giỏi lắm!'}
                     </span>
-                  </>
-                )}
-              </div>
-              <p className="text-sm sm:text-base font-semibold opacity-90 leading-relaxed">
-                💡 Giải thích: {currentQ.explanation}
-              </p>
+                  </div>
+                  <p className="text-sm sm:text-base font-semibold opacity-90 leading-relaxed">
+                    💡 Giải thích: {currentQ.explanation}
+                  </p>
+                  <div className="pt-1 flex items-center justify-center">
+                    <p
+                      className={`text-xs sm:text-sm font-black inline-flex items-center gap-1.5 px-4 py-2 rounded-full ${
+                        saving
+                          ? 'bg-slate-200/80 text-slate-700'
+                          : 'bg-emerald-100/90 text-emerald-800 animate-pulse'
+                      }`}
+                    >
+                      {saving ? (
+                        'Đang lưu kết quả...'
+                      ) : (
+                        <>
+                          <span>
+                            {!inMasteryRetry && currentIdx + 1 < lesson.questions.length
+                              ? '👆 Chạm bất kỳ đâu trên màn hình để qua câu tiếp'
+                              : !inMasteryRetry && !lesson.isExam && wrongInSessionRef.current.length > 0
+                              ? '👆 Chạm bất kỳ đâu để vào vòng Thử lại câu vừa nhầm'
+                              : inMasteryRetry && masteryIdx + 1 < masteryQueue.length
+                              ? '👆 Chạm bất kỳ đâu để sang câu thử lại tiếp theo'
+                              : '👆 Chạm bất kỳ đâu trên màn hình để xem kết quả'}
+                          </span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 font-black text-lg text-amber-950">
+                      <Lightbulb className="w-6 h-6 text-amber-700 shrink-0" />
+                      <span>Cùng Bim xem kỹ để hiểu bài nhé!</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speak(
+                          coachingBreakdown?.spokenScript ||
+                            `Đáp án đúng là ${currentQ.correctAnswer}. ${currentQ.explanation}`,
+                          'vi-VN'
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      Nghe Bim giảng lại
+                    </button>
+                  </div>
 
-              <div className="pt-1 flex items-center justify-center">
-                <p
-                  className={`text-xs sm:text-sm font-black inline-flex items-center gap-1.5 px-4 py-2 rounded-full ${
-                    saving
-                      ? 'bg-slate-200/80 text-slate-700'
-                      : isCorrect
-                      ? 'bg-emerald-100/90 text-emerald-800 animate-pulse'
-                      : 'bg-amber-100/90 text-amber-900 animate-pulse'
-                  }`}
-                >
-                  {saving ? (
-                    'Đang lưu kết quả...'
-                  ) : (
-                    <>
+                  {/* 3-Part Pedagogical Breakdown */}
+                  <div className="space-y-2 text-sm sm:text-base">
+                    <div className="p-3 rounded-2xl bg-white/90 border border-amber-200">
+                      <p className="text-xs font-black uppercase tracking-wide text-rose-700 mb-0.5">
+                        1. Con đang nhầm ở đâu
+                      </p>
+                      <p className="font-bold text-slate-800">
+                        {coachingBreakdown?.mistakeNote || 'Con chọn chưa khớp đáp án đúng.'}
+                      </p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl bg-white/90 border border-amber-200">
+                      <p className="text-xs font-black uppercase tracking-wide text-sky-700 mb-1">
+                        2. Cách làm đúng từng bước
+                      </p>
+                      <ul className="space-y-1 font-semibold text-slate-800 list-disc pl-5">
+                        {(coachingBreakdown?.steps || [currentQ.explanation]).map((st, i) => (
+                          <li key={i}>{st}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-300">
+                      <p className="text-xs font-black uppercase tracking-wide text-emerald-700 mb-0.5">
+                        3. Đáp án đúng
+                      </p>
+                      <p className="font-black text-emerald-900 text-base sm:text-lg">
+                        {currentQ.correctAnswer}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void nextStep()}
+                      className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
                       <span>
-                        {currentIdx + 1 < lesson.questions.length
-                          ? '👆 Chạm bất kỳ đâu trên màn hình để qua câu tiếp'
-                          : '👆 Chạm bất kỳ đâu trên màn hình để xem kết quả'}
+                        {saving
+                          ? 'Đang lưu kết quả...'
+                          : !inMasteryRetry && currentIdx + 1 === lesson.questions.length && !lesson.isExam
+                          ? 'Con hiểu rồi — Vào vòng thử lại!'
+                          : 'Con hiểu rồi — Tiếp tục'}
                       </span>
                       <ArrowRight className="w-4 h-4 shrink-0" />
-                    </>
-                  )}
-                </p>
-              </div>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -1389,7 +1643,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 : earnedStars === 1 ? 'Hoàn thành bài học rồi!' : 'Bé thử lại nhé! Cần đúng ít nhất 60% để qua ải.'}
             </h2>
             <p className="text-slate-600 text-lg font-semibold">
-              Bé trả lời đúng{' '}
+              Bé trả lời đúng lần đầu{' '}
               <span className="text-sky-700 font-black">
                 {score} / {lesson.questions.length}
               </span>{' '}
@@ -1398,6 +1652,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <span className="text-amber-600 font-black"> · +{starDelta} sao mới!</span>
               )}
             </p>
+            {masteryTotalRef.current > 0 && (
+              <p className="text-emerald-700 text-sm sm:text-base font-extrabold">
+                🧠 Vòng Thử Lại Để Hiểu Thật: con đã tự sửa đúng{' '}
+                {Math.min(masteryFixedCount, masteryTotalRef.current)}/{masteryTotalRef.current} câu từng nhầm!
+              </p>
+            )}
           </div>
 
           <BimGiftChest />

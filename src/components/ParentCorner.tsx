@@ -393,9 +393,12 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
             <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
               <div className="flex items-center gap-2 text-slate-500 text-sm font-bold">
                 <Star className="w-4 h-4 text-amber-500" />
-                Tổng sao đạt được
+                Số dư sao trong ví
               </div>
               <p className="text-3xl font-black text-slate-800 mt-2">{summary.user.totalStars}</p>
+              <p className="text-[11px] font-semibold text-slate-400 mt-0.5">
+                Gồm sao học + sao thưởng rương (đã trừ quà đã đổi)
+              </p>
             </div>
             <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
               <div className="flex items-center gap-2 text-slate-500 text-sm font-bold">
@@ -577,9 +580,18 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
                           <p className="font-black text-slate-800 text-sm">
                             {log.score}/{log.totalQuestions} câu
                           </p>
-                          <p className="text-xs font-bold text-amber-600">
-                            {'⭐'.repeat(Math.max(1, log.starsEarned))}
-                          </p>
+                          {log.starsEarned > 0 ? (
+                            <p className="text-xs font-bold text-amber-600">
+                              {'⭐'.repeat(Math.min(3, log.starsEarned))}
+                              <span className="text-slate-300">
+                                {'☆'.repeat(Math.max(0, 3 - log.starsEarned))}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="text-[11px] font-extrabold text-slate-400">
+                              0 sao · Chưa qua ải
+                            </p>
+                          )}
                         </div>
                       </div>
                     );

@@ -48,8 +48,11 @@ function mixed(questions: Question[], grade: Grade, subject: SubjectId, stage: n
     id: `order-${subject}-${grade}-${stage}`, type: 'order',
     prompt: subject === 'math' ? 'Xếp các số từ bé đến lớn.' : 'Xếp các khối từ thành câu đúng.',
     orderTokens: [...tokens.slice(1),tokens[0]], correctAnswer: tokens.join(' '),
-    hint: subject === 'math' ? 'Tìm số nhỏ nhất trước.' : 'Tìm từ viết hoa đầu câu.',
-    explanation: tokens.join(' '),
+    hint: subject === 'math' ? 'Tìm số nhỏ nhất đặt đầu tiên, rồi đến số lớn dần.' : 'Tìm từ viết hoa đầu câu và dấu chấm cuối câu.',
+    explanation:
+      subject === 'math'
+        ? `So sánh từng số từ bé đến lớn: ${tokens.join(' < ')}. Thứ tự đúng là: ${tokens.join(' ')}.`
+        : `Bắt đầu bằng từ viết hoa "${tokens[0]}", ghép tiếp thành câu có nghĩa: "${tokens.join(' ')}".`,
   };
   for (let i=result.length-1;i>0;i--) {
     if (result[i].type === 'choice' && !result[i].skillId && !result[i].visual && !result[i].tenFrame) {result[i]=question; break;}
@@ -85,7 +88,22 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 100): St
     return { id, number, tier: 1, title, activity: number === 2 ? 'bubble' : [4,14].includes(number) ? 'chest' : 'lesson',
       build: () => source ? (source === slice ? source : {...source, questions: mixed(source.questions, grade, subject, number)}) : { ...first, id, title, subtitle: regions[Math.floor(i/5)], order: number,
         level: number >= 11 ? 'advanced' : 'standard', isDynamic: true, isExam: number === 15,
-        questions: number === 15 ? questions(number) : mixed(questions(number).slice(0,5),grade,subject,number), keyPoints: ['Đọc đề và thử từng bước cùng Bim.'] } };
+        questions: number === 15 ? questions(number) : mixed(questions(number).slice(0,5),grade,subject,number),
+        keyPoints:
+          subject === 'math'
+            ? [
+                `Chủ đề Ải ${number}: ${title} (Toán Lớp ${grade}).`,
+                'Đọc kỹ phép tính hoặc dữ kiện đề bài, nhẩm từng bước rồi thử lại trước khi chọn.',
+              ]
+            : subject === 'vietnamese'
+            ? [
+                `Chủ đề Ải ${number}: ${title} (Tiếng Việt Lớp ${grade}).`,
+                'Đọc to thành tiếng để nghe rõ vần, dấu thanh và nghĩa của câu.',
+              ]
+            : [
+                `Chủ đề Ải ${number}: ${title} (Tiếng Anh Lớp ${grade}).`,
+                'Bấm loa Nghe hoặc Chậm 🐢 để nghe chuẩn phát âm trước khi chọn đáp án.',
+              ] } };
   });
 
   const targetCount = Math.max(100, Math.ceil(totalStages / 5) * 5);
@@ -131,7 +149,14 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 100): St
         isDynamic: true,
         isExam: isBossCastle,
         questions: generateV2StageQuestions(subject, grade, number, qCount),
-        keyPoints: [`${tierMeta.shortName} (${tierMeta.name}): Đọc kỹ đề và thử từng bước cùng Bim.`],
+        keyPoints: [
+          `${tierMeta.shortName} (${tierMeta.name}) — ${title}.`,
+          subject === 'math'
+            ? 'Tính cẩn thận từng hàng/từng bước; nếu có hình minh họa hãy quan sát thật kỹ trước khi chọn.'
+            : subject === 'vietnamese'
+            ? 'Đọc kỹ câu hỏi, chú ý chính tả và nghĩa của từng từ trong ngữ cảnh.'
+            : 'Nghe kỹ phát âm bằng nút Nghe / Chậm 🐢 rồi chọn nghĩa hoặc từ đúng.',
+        ],
       }),
     });
   }
