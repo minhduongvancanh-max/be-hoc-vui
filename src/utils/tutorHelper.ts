@@ -237,15 +237,85 @@ export function buildStepByStepCoaching(
   };
 }
 
+function buildArithmeticHintAndExplanation(
+  a: number,
+  op: '+' | '-' | '×',
+  b: number,
+  ans: number
+): { hint: string; explanation: string } {
+  if (op === '+') {
+    if (a < 10 && b < 10 && ans > 10) {
+      const toTen = 10 - a;
+      const rem = b - toTen;
+      return {
+        hint: `Tách ${b} thành ${toTen} và ${rem} để cộng với ${a} cho tròn 10 nhé!`,
+        explanation: `Tách ${b} = ${toTen} + ${rem}. Ta có ${a} + ${toTen} = 10, rồi 10 + ${rem} = ${ans}.`,
+      };
+    }
+    if (a >= 10 && b < 10 && (a % 10) + b < 10) {
+      const units = a % 10;
+      const tens = Math.floor(a / 10);
+      return {
+        hint: `Lấy hàng đơn vị ${units} cộng ${b} bằng ${units + b}, giữ nguyên ${tens} chục nhé!`,
+        explanation: `Cộng hàng đơn vị: ${units} + ${b} = ${units + b}, giữ nguyên ${tens} chục được ${ans}.`,
+      };
+    }
+    return {
+      hint: `Cộng lần lượt hàng đơn vị trước rồi cộng hàng chục: ${a} + ${b}.`,
+      explanation: `Tính từng bước: ${a} + ${b} = ${ans}.`,
+    };
+  }
+
+  if (op === '-') {
+    if (a >= 10 && b < 10 && a % 10 >= b) {
+      const units = a % 10;
+      const tens = Math.floor(a / 10);
+      return {
+        hint: `Lấy ${units} trừ ${b} bằng ${units - b}, giữ nguyên ${tens} chục nhé!`,
+        explanation: `Trừ hàng đơn vị: ${units} - ${b} = ${units - b}, giữ nguyên ${tens} chục được ${ans}.`,
+      };
+    }
+    if (a > 10 && a < 20 && b < 10 && a % 10 < b) {
+      const units = a % 10;
+      const rem = b - units;
+      return {
+        hint: `Tách ${b} thành ${units} và ${rem} để trừ về 10 trước: ${a} - ${units} = 10, rồi trừ tiếp ${rem}!`,
+        explanation: `Tách ${b} = ${units} + ${rem}. Ta có ${a} - ${units} = 10, rồi 10 - ${rem} = ${ans}.`,
+      };
+    }
+    return {
+      hint: `Trừ lần lượt hàng đơn vị trước rồi trừ hàng chục: ${a} - ${b}.`,
+      explanation: `Tính từng bước: ${a} - ${b} = ${ans}.`,
+    };
+  }
+
+  return {
+    hint: `Nhẩm bảng nhân ${a}: lấy ${a} lặp lại ${b} lần nhé!`,
+    explanation: `Theo bảng nhân ${a}: ${a} × ${b} = ${ans}.`,
+  };
+}
+
 /**
  * Creates a same-skill variant question with fresh numbers (for pure arithmetic)
  * or shuffled options/tokens (for language/visual questions) for the mandatory
  * end-of-stage Mastery Retry Loop.
  */
 export function buildMasteryVariant(question: Question, retryRound: number): Question {
+  const hasVisualAid = Boolean(
+    question.visual ||
+      question.tenFrame ||
+      question.interactiveTenFrame ||
+      question.verticalMath ||
+      question.fractionVisual ||
+      question.balanceScale ||
+      question.numberLine ||
+      question.clockVisual ||
+      question.threeGroupVisual
+  );
+
   // Pattern 1: Simple arithmetic "A + B = ?" / "A - B = ?" / "A × B = ?"
   const arithMatch = question.prompt.match(/(\d+)\s*([+\-−×x])\s*(\d+)\s*=\s*\?/);
-  if (arithMatch && !question.visual && !question.tenFrame && !question.interactiveTenFrame && !question.verticalMath && !question.fractionVisual) {
+  if (arithMatch && !hasVisualAid) {
     const origA = Number(arithMatch[1]);
     const op = arithMatch[2];
     const origB = Number(arithMatch[3]);
@@ -253,7 +323,7 @@ export function buildMasteryVariant(question: Question, retryRound: number): Que
     let newA = origA + shift;
     let newB = origB;
     let ans = 0;
-    let opLabel = op;
+    let opLabel: '+' | '-' | '×' = '+';
 
     if (op === '+') {
       ans = newA + newB;
@@ -272,6 +342,7 @@ export function buildMasteryVariant(question: Question, retryRound: number): Que
     const newPrompt = question.prompt.replace(arithMatch[0], `${newA} ${opLabel} ${newB} = ?`);
     const newCorrect = String(ans);
     const newOptions = question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined;
+    const { hint, explanation } = buildArithmeticHintAndExplanation(newA, opLabel, newB, ans);
 
     return {
       ...question,
@@ -280,7 +351,8 @@ export function buildMasteryVariant(question: Question, retryRound: number): Que
       options: newOptions,
       correctAnswer: newCorrect,
       acceptedAnswers: [newCorrect],
-      explanation: `Tính từng bước: ${newA} ${opLabel} ${newB} = ${ans}.`,
+      hint,
+      explanation,
       scaffoldQuestion: undefined,
       isReviewQuestion: true,
     };
@@ -288,7 +360,7 @@ export function buildMasteryVariant(question: Question, retryRound: number): Que
 
   // Pattern 2: Missing number "A + □ = C"
   const missingMatch = question.prompt.match(/(\d+)\s*\+\s*□\s*=\s*(\d+)/);
-  if (missingMatch && !question.balanceScale && !question.numberLine) {
+  if (missingMatch && !hasVisualAid) {
     const origA = Number(missingMatch[1]);
     const origC = Number(missingMatch[2]);
     const shift = retryRound === 1 ? 1 : 2;

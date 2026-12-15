@@ -10,6 +10,7 @@ interface BubblePopGameProps {
   grade: Grade;
   subject: SubjectId;
   onExit: () => void;
+  onReviewLockChange?: (locked: boolean) => void;
   onFinish: (result: { score: number; totalQuestions: number; durationSeconds: number }) => Promise<{
     starsEarned: number;
     starDelta: number;
@@ -44,8 +45,10 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   grade,
   subject,
   onExit,
+  onReviewLockChange,
   onFinish,
 }) => {
+  const [exitGuardOpen, setExitGuardOpen] = useState(false);
   const [phase, setPhase] = useState<'playing' | 'done'>('playing');
   const [speedMode, setSpeedMode] = useState<boolean>(false);
   const [roundIdx, setRoundIdx] = useState(0);
@@ -250,15 +253,64 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
     setSeed((s) => s + 1);
   }
 
+  useEffect(() => {
+    const locked = phase === 'playing' && inRetryPhase;
+    onReviewLockChange?.(locked);
+    return () => {
+      onReviewLockChange?.(false);
+    };
+  }, [phase, inRetryPhase, onReviewLockChange]);
+
+  function handleExitRequest() {
+    if (phase === 'playing' && inRetryPhase) {
+      setExitGuardOpen(true);
+      return;
+    }
+    onReviewLockChange?.(false);
+    onExit();
+  }
+
   return (
     <div className="max-w-2xl mx-auto space-y-4 animate-pop">
       <ConfettiBurst active={phase === 'done' && earnedStars >= 2} />
+
+      {exitGuardOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white border-4 border-amber-400 shadow-2xl p-6 space-y-4 text-center animate-pop">
+            <div className="text-4xl">🎈</div>
+            <h3 className="text-lg font-black text-slate-900">Đang ôn lại câu vừa nhầm!</h3>
+            <p className="text-sm font-bold text-slate-600 leading-relaxed">
+              Con chỉ còn <strong className="text-amber-700">{Math.max(1, retryRounds.length - retryIdx)} câu</strong> ôn nữa là hoàn thành ván Bắn Bóng và lưu sao rồi!
+            </p>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setExitGuardOpen(false)}
+                className="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm shadow-sm cursor-pointer"
+              >
+                Tiếp tục ôn cùng Bim
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitGuardOpen(false);
+                  onReviewLockChange?.(false);
+                  onExit();
+                }}
+                className="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
+              >
+                Thoát game (không lưu kết quả)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Top Game Bar */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={onExit}
+          onClick={handleExitRequest}
           className="px-3.5 py-2 rounded-2xl bg-white border-2 border-slate-200 font-black text-xs text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />

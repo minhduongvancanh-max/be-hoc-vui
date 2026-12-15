@@ -68,6 +68,16 @@ export function App() {
   const [showPetRoom, setShowPetRoom] = useState(false);
   const [treasureToast, setTreasureToast] = useState('');
   const [confettiActive, setConfettiActive] = useState(false);
+  const [reviewLocked, setReviewLocked] = useState(false);
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<null | { label: string; run: () => void }>(null);
+
+  function guardedLeave(label: string, action: () => void) {
+    if (reviewLocked) {
+      setPendingLeaveAction({ label, run: action });
+      return;
+    }
+    action();
+  }
 
   async function loadSession(profileId?: number, overrideGrade?: Grade) {
     const token = getSavedToken();
@@ -172,23 +182,33 @@ export function App() {
 
   async function handleSwitchProfile(profileId: number) {
     setProfileMenuOpen(false);
-    saveProfileId(profileId);
-    setActiveLesson(null);
-    await loadSession(profileId);
+    guardedLeave('đổi hồ sơ', () => {
+      setReviewLocked(false);
+      saveProfileId(profileId);
+      setActiveLesson(null);
+      setShowBubbleGame(false);
+      void loadSession(profileId);
+    });
   }
 
   async function handleLogout() {
-    try {
-      await api.logout();
-    } catch {
-      // ignore
-    }
-    clearToken();
-    setUser(null);
-    setProgress([]);
-    setActiveLesson(null);
-    setActiveTab('map');
-    setProfileMenuOpen(false);
+    guardedLeave('đăng xuất', () => {
+      setReviewLocked(false);
+      void (async () => {
+        try {
+          await api.logout();
+        } catch {
+          // ignore
+        }
+        clearToken();
+        setUser(null);
+        setProgress([]);
+        setActiveLesson(null);
+        setShowBubbleGame(false);
+        setActiveTab('map');
+        setProfileMenuOpen(false);
+      })();
+    });
   }
 
   function toggleSound() {
@@ -471,7 +491,11 @@ export function App() {
               <BubblePopGame
                 grade={selectedGrade}
                 subject={selectedSubject}
-                onExit={() => setShowBubbleGame(false)}
+                onReviewLockChange={setReviewLocked}
+                onExit={() => {
+                  setReviewLocked(false);
+                  setShowBubbleGame(false);
+                }}
                 onFinish={handleFinishBubbleGame}
               />
             </div>
@@ -482,7 +506,9 @@ export function App() {
                   lesson={activeLesson}
                   avatar={user.avatar}
                   accessory={user.accessory}
+                  onReviewLockChange={setReviewLocked}
                   onExit={() => {
+                    setReviewLocked(false);
                     setActiveLesson(null);
                     setStage(null);
                   }}
@@ -538,16 +564,19 @@ export function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => {
-                    setActiveLesson(null);
-                    setShowBubbleGame(false);
-                    setStage(null);
-                    setActiveTab(tab.id);
+                    guardedLeave(`chuyển sang ${tab.label}`, () => {
+                      setReviewLocked(false);
+                      setActiveLesson(null);
+                      setShowBubbleGame(false);
+                      setStage(null);
+                      setActiveTab(tab.id);
+                    });
                   }}
                   className={`mc-tab-btn relative flex flex-col items-center justify-center py-2 cursor-pointer focus:outline-none ${
                     active
                       ? 'mc-tab-btn-active text-white'
                       : 'bg-black/15 text-[#fef3c7] hover:bg-black/25'
-                  }`}
+                  } ${reviewLocked ? 'opacity-75' : ''}`}
                 >
                   {tab.badge !== undefined && (
                     <span className="absolute top-1 right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 border-2 border-white text-white text-[10px] font-black flex items-center justify-center">
@@ -566,6 +595,39 @@ export function App() {
       </div>
 
       {/* Modals */}
+      {pendingLeaveAction && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white border-4 border-amber-400 shadow-2xl p-6 space-y-4 text-center animate-pop">
+            <div className="text-4xl">🐼</div>
+            <h3 className="text-lg font-black text-slate-900">Đang ở Vòng Thử Lại!</h3>
+            <p className="text-sm font-bold text-slate-600 leading-relaxed">
+              Con chưa hoàn thành xong vòng ôn câu sai. Nếu {pendingLeaveAction.label} ngay lúc này, kết quả ải sẽ chưa được lưu nhé!
+            </p>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingLeaveAction(null)}
+                className="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm shadow-sm cursor-pointer"
+              >
+                Ở lại ôn tiếp cùng Bim
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingLeaveAction;
+                  setPendingLeaveAction(null);
+                  setReviewLocked(false);
+                  action.run();
+                }}
+                className="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
+              >
+                Thoát & hủy kết quả ải này
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <PetRoomModal
         open={showPetRoom}
         childName={user.childName}

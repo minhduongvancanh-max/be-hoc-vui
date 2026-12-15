@@ -43,6 +43,7 @@ interface LessonPlayerProps {
   avatar?: string;
   accessory?: string;
   onExit: () => void;
+  onReviewLockChange?: (locked: boolean) => void;
   onReplayDynamic?: () => void;
   onWrongAnswer?: (question: Question) => void;
   onResolveWrong?: (questionId: string) => void;
@@ -66,11 +67,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   avatar = '🦊',
   accessory = '',
   onExit,
+  onReviewLockChange,
   onReplayDynamic,
   onWrongAnswer,
   onResolveWrong,
   onFinish,
 }) => {
+  const [exitGuardOpen, setExitGuardOpen] = useState(false);
   const [stage, setStage] = useState<'intro' | 'quiz' | 'summary'>(
     lesson.skipIntro ? 'quiz' : 'intro'
   );
@@ -760,13 +763,65 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   const scoreOutOf10 = Math.round((score / Math.max(1, lesson.questions.length)) * 100) / 10;
 
+  useEffect(() => {
+    const locked = stage === 'quiz' && inMasteryRetry;
+    onReviewLockChange?.(locked);
+    return () => {
+      onReviewLockChange?.(false);
+    };
+  }, [stage, inMasteryRetry, onReviewLockChange]);
+
+  function handleExitRequest() {
+    if (stage === 'quiz' && inMasteryRetry) {
+      setExitGuardOpen(true);
+      return;
+    }
+    onReviewLockChange?.(false);
+    onExit();
+  }
+
   return (
     <div className="lesson-world max-w-3xl mx-auto animate-pop" data-subject={lesson.subject}>
+      {exitGuardOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          data-no-tap-next="true"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white border-4 border-amber-400 shadow-2xl p-6 space-y-4 text-center animate-pop">
+            <div className="text-4xl">🐼</div>
+            <h3 className="text-lg font-black text-slate-900">Đang ở Vòng Thử Lại!</h3>
+            <p className="text-sm font-bold text-slate-600 leading-relaxed">
+              Con chỉ còn <strong className="text-amber-700">{Math.max(1, masteryQueue.length - masteryIdx)} câu</strong> nữa là hoàn thành vòng ôn để hiểu chắc bài và lưu kết quả ải này đó!
+            </p>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setExitGuardOpen(false)}
+                className="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm shadow-sm cursor-pointer"
+              >
+                Tiếp tục ôn cùng Bim
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitGuardOpen(false);
+                  onReviewLockChange?.(false);
+                  onExit();
+                }}
+                className="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs cursor-pointer"
+              >
+                Rời bài (không lưu kết quả ải này)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top minimal bar */}
       <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
         <button
           type="button"
-          onClick={onExit}
+          onClick={handleExitRequest}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
