@@ -725,6 +725,7 @@ export function generateEndlessVietnameseQuestions(
 
 interface EnChoiceItem {
   minGrade: Grade;
+  minTier: number;
   prompt: string;
   options: [string, string, string, string];
   answer: string;
@@ -733,36 +734,57 @@ interface EnChoiceItem {
 }
 
 const EN_CHOICE_BANK: EnChoiceItem[] = [
-  { minGrade: 1, prompt: 'What color is the sky on a sunny day?', options: ['blue', 'red', 'black', 'brown'], answer: 'blue', hint: 'Bầu trời có màu xanh da trời.', explanation: 'Blue means xanh da trời.' },
-  { minGrade: 1, prompt: 'Choose the right word: This is ___ apple.', options: ['an', 'a', 'are', 'is'], answer: 'an', hint: 'Dùng "an" trước từ bắt đầu bằng nguyên âm a, e, i, o, u.', explanation: 'An apple.' },
-  { minGrade: 1, prompt: 'Which animal says "meow"?', options: ['cat', 'dog', 'bird', 'fish'], answer: 'cat', hint: 'Con mèo trong tiếng Anh là gì?', explanation: 'Cat = con mèo.' },
-  { minGrade: 1, prompt: 'What number comes after six?', options: ['seven', 'five', 'eight', 'four'], answer: 'seven', hint: 'Đếm: five, six, ...', explanation: 'Seven comes after six.' },
-  { minGrade: 1, prompt: 'Which fruit is yellow?', options: ['banana', 'grape', 'cherry', 'plum'], answer: 'banana', hint: 'Quả chuối có màu vàng.', explanation: 'Banana = quả chuối.' },
-  { minGrade: 1, prompt: 'Which animal can fly in the sky?', options: ['bird', 'fish', 'pig', 'cow'], answer: 'bird', hint: 'Con chim biết bay.', explanation: 'Bird = con chim.' },
-  { minGrade: 2, prompt: 'Complete the sentence: I ___ a student.', options: ['am', 'is', 'are', 'be'], answer: 'am', hint: 'Chủ ngữ "I" luôn đi với "am".', explanation: 'I am a student.' },
-  { minGrade: 2, prompt: 'Complete the sentence: She ___ my friend.', options: ['is', 'am', 'are', 'have'], answer: 'is', hint: 'Chủ ngữ "She" đi với "is".', explanation: 'She is my friend.' },
-  { minGrade: 2, prompt: 'Plural form of "book" is:', options: ['books', 'bookes', 'book', 'booking'], answer: 'books', hint: 'Thêm s vào sau danh từ số nhiều thông thường.', explanation: 'One book -> two books.' },
-  { minGrade: 3, prompt: 'Choose the correct verb: They ___ football after school.', options: ['play', 'plays', 'playing', 'is play'], answer: 'play', hint: 'Chủ ngữ "They" dùng động từ nguyên mẫu ở hiện tại đơn.', explanation: 'They play football after school.' },
-  { minGrade: 3, prompt: 'What is the opposite of "big"?', options: ['small', 'tall', 'fast', 'new'], answer: 'small', hint: 'Trái nghĩa với to lớn (big) là nhỏ bé.', explanation: 'Big ↔ small.' },
-  { minGrade: 4, prompt: 'Complete: She is ___ a book right now.', options: ['reading', 'read', 'reads', 'red'], answer: 'reading', hint: 'Thì hiện tại tiếp diễn dùng is + V-ing.', explanation: 'She is reading a book right now.' },
-  { minGrade: 4, prompt: 'Choose the right question word: ___ do you live?', options: ['Where', 'What', 'Who', 'When'], answer: 'Where', hint: 'Hỏi về nơi chốn dùng Where.', explanation: 'Where do you live?' },
-  { minGrade: 5, prompt: 'Complete (Past Simple): We ___ the zoo yesterday.', options: ['visited', 'visit', 'visiting', 'visits'], answer: 'visited', hint: '"Yesterday" là dấu hiệu thì quá khứ đơn.', explanation: 'We visited the zoo yesterday.' },
-  { minGrade: 5, prompt: 'Choose the correct comparative: An elephant is ___ than a cat.', options: ['bigger', 'big', 'biggest', 'more big'], answer: 'bigger', hint: 'So sánh hơn của tính từ ngắn "big" là bigger.', explanation: 'Bigger than = to hơn.' },
+  // Tier 1-2 (Foundational)
+  { minGrade: 1, minTier: 1, prompt: 'What color is the sky on a sunny day?', options: ['blue', 'red', 'black', 'brown'], answer: 'blue', hint: 'Bầu trời có màu xanh da trời.', explanation: 'Blue means xanh da trời.' },
+  { minGrade: 1, minTier: 1, prompt: 'Choose the right word: This is ___ apple.', options: ['an', 'a', 'are', 'is'], answer: 'an', hint: 'Dùng "an" trước từ bắt đầu bằng nguyên âm a, e, i, o, u.', explanation: 'An apple.' },
+  { minGrade: 1, minTier: 1, prompt: 'Which animal says "meow"?', options: ['cat', 'dog', 'bird', 'fish'], answer: 'cat', hint: 'Con mèo trong tiếng Anh là gì?', explanation: 'Cat = con mèo.' },
+  { minGrade: 1, minTier: 2, prompt: 'What number comes after six?', options: ['seven', 'five', 'eight', 'four'], answer: 'seven', hint: 'Đếm: five, six, ...', explanation: 'Seven comes after six.' },
+  { minGrade: 1, minTier: 2, prompt: 'Which fruit is yellow?', options: ['banana', 'grape', 'cherry', 'plum'], answer: 'banana', hint: 'Quả chuối có màu vàng.', explanation: 'Banana = quả chuối.' },
+  { minGrade: 1, minTier: 2, prompt: 'Which animal can fly in the sky?', options: ['bird', 'fish', 'pig', 'cow'], answer: 'bird', hint: 'Con chim biết bay.', explanation: 'Bird = con chim.' },
+  { minGrade: 2, minTier: 2, prompt: 'Complete the sentence: I ___ a student.', options: ['am', 'is', 'are', 'be'], answer: 'am', hint: 'Chủ ngữ "I" luôn đi với "am".', explanation: 'I am a student.' },
+  { minGrade: 2, minTier: 2, prompt: 'Complete the sentence: She ___ my friend.', options: ['is', 'am', 'are', 'have'], answer: 'is', hint: 'Chủ ngữ "She" đi với "is".', explanation: 'She is my friend.' },
+  { minGrade: 2, minTier: 2, prompt: 'Plural form of "book" is:', options: ['books', 'bookes', 'book', 'booking'], answer: 'books', hint: 'Thêm s vào sau danh từ số nhiều thông thường.', explanation: 'One book -> two books.' },
+
+  // Tier 3 (Grammar & Prepositions)
+  { minGrade: 3, minTier: 3, prompt: 'Choose the correct verb: They ___ football after school.', options: ['play', 'plays', 'playing', 'is play'], answer: 'play', hint: 'Chủ ngữ "They" dùng động từ nguyên mẫu ở hiện tại đơn.', explanation: 'They play football after school.' },
+  { minGrade: 3, minTier: 3, prompt: 'What is the opposite of "big"?', options: ['small', 'tall', 'fast', 'new'], answer: 'small', hint: 'Trái nghĩa với to lớn (big) là nhỏ bé.', explanation: 'Big ↔ small.' },
+  { minGrade: 3, minTier: 3, prompt: 'Choose the right preposition: My birthday is ___ May.', options: ['in', 'on', 'at', 'under'], answer: 'in', hint: 'Trước tháng (May) dùng giới từ "in".', explanation: 'In May (trong tháng 5).' },
+  { minGrade: 3, minTier: 3, prompt: 'Choose the right preposition: We go to school ___ Monday.', options: ['on', 'in', 'at', 'by'], answer: 'on', hint: 'Trước thứ trong tuần dùng giới từ "on".', explanation: 'On Monday (vào thứ Hai).' },
+  { minGrade: 4, minTier: 3, prompt: 'Complete (Present Continuous): She is ___ a book right now.', options: ['reading', 'read', 'reads', 'red'], answer: 'reading', hint: 'Thì hiện tại tiếp diễn dùng is + V-ing.', explanation: 'She is reading a book right now.' },
+  { minGrade: 4, minTier: 3, prompt: 'Choose the right question word: ___ do you live?', options: ['Where', 'What', 'Who', 'When'], answer: 'Where', hint: 'Hỏi về nơi chốn dùng Where.', explanation: 'Where do you live?' },
+
+  // Tier 4+ (Advanced Grammar, Comparatives/Superlatives, Prepositions, Short Reading)
+  { minGrade: 4, minTier: 4, prompt: 'Choose the right preposition: Our class starts ___ 7:30 a.m.', options: ['at', 'in', 'on', 'to'], answer: 'at', hint: 'Trước giờ cụ thể (7:30) dùng giới từ "at".', explanation: 'At 7:30 a.m.' },
+  { minGrade: 4, minTier: 4, prompt: 'Complete (Present Continuous): Look! The boys ___ in the river.', options: ['are swimming', 'is swimming', 'swim', 'swims'], answer: 'are swimming', hint: 'Chủ ngữ số nhiều "The boys" + "Look!" dùng are + V-ing.', explanation: 'The boys are swimming in the river.' },
+  { minGrade: 4, minTier: 4, prompt: 'Choose the comparative: A cheetah is ___ than a horse.', options: ['faster', 'fast', 'fastest', 'more fast'], answer: 'faster', hint: 'So sánh hơn của tính từ ngắn "fast" thêm -er.', explanation: 'Faster than = nhanh hơn.' },
+  { minGrade: 4, minTier: 4, prompt: 'Read: "Nam wakes up at 6 a.m. and rides his bike to school." How does Nam go to school?', options: ['By bike', 'By bus', 'On foot', 'By car'], answer: 'By bike', hint: 'Chú ý cụm "rides his bike to school".', explanation: 'Nam goes to school by bike.' },
+  { minGrade: 4, minTier: 4, prompt: 'Read: "Lan loves painting pictures, but her brother prefers playing chess." What does Lan love?', options: ['Painting pictures', 'Playing chess', 'Cooking dinner', 'Swimming'], answer: 'Painting pictures', hint: 'Đọc vế đầu về Lan: "Lan loves painting pictures".', explanation: 'Lan loves painting pictures.' },
+  { minGrade: 5, minTier: 4, prompt: 'Complete (Past Simple): We ___ the science museum yesterday.', options: ['visited', 'visit', 'visiting', 'visits'], answer: 'visited', hint: '"Yesterday" là dấu hiệu thì quá khứ đơn.', explanation: 'We visited the science museum yesterday.' },
+  { minGrade: 5, minTier: 4, prompt: 'Choose the superlative: Mount Everest is the ___ mountain in the world.', options: ['highest', 'high', 'higher', 'most high'], answer: 'highest', hint: 'So sánh nhất của tính từ ngắn "high" là "the highest".', explanation: 'The highest mountain = ngọn núi cao nhất.' },
+  { minGrade: 5, minTier: 4, prompt: 'Choose the comparative: This adventure story is ___ than that comic book.', options: ['more interesting', 'interestinger', 'most interesting', 'interesting'], answer: 'more interesting', hint: 'Tính từ dài "interesting" dùng "more + adj + than".', explanation: 'More interesting than = thú vị hơn.' },
+  { minGrade: 5, minTier: 4, prompt: 'Read: "Yesterday it rained heavily, so Minh stayed at home and built a model castle." Why did Minh stay at home?', options: ['Because it rained heavily', 'Because he was sick', 'Because it was Sunday', 'Because he went to the zoo'], answer: 'Because it rained heavily', hint: 'Tìm nguyên nhân ở đầu câu: "it rained heavily, so...".', explanation: 'Minh stayed at home because it rained heavily.' },
+  { minGrade: 5, minTier: 4, prompt: 'Complete (Past Simple): Last night, Mai ___ a delicious cake with her mom.', options: ['made', 'make', 'makes', 'making'], answer: 'made', hint: '"Last night" dùng quá khứ đơn; quá khứ của "make" là "made".', explanation: 'Mai made a delicious cake last night.' },
 ];
 
-const EN_INPUT_BANK: { minGrade: Grade; prompt: string; answer: string; hint: string; explanation: string }[] = [
-  { minGrade: 1, prompt: 'Type the English word for "quả táo":', answer: 'apple', hint: 'Bắt đầu bằng chữ a (5 chữ cái).', explanation: 'apple = quả táo.' },
-  { minGrade: 1, prompt: 'Type the English word for "con chó":', answer: 'dog', hint: '3 chữ cái, bắt đầu bằng d.', explanation: 'dog = con chó.' },
-  { minGrade: 1, prompt: 'Type the English word for "mặt trời":', answer: 'sun', hint: '3 chữ cái, bắt đầu bằng s.', explanation: 'sun = mặt trời.' },
-  { minGrade: 1, prompt: 'Type the English word for "con mèo":', answer: 'cat', hint: '3 chữ cái, bắt đầu bằng c.', explanation: 'cat = con mèo.' },
-  { minGrade: 2, prompt: 'Fill in the blank (am/is/are): They ___ happy.', answer: 'are', hint: 'Chủ ngữ số nhiều "They" đi với are.', explanation: 'They are happy.' },
-  { minGrade: 2, prompt: 'Type the English word for "quyển sách":', answer: 'book', hint: '4 chữ cái, bắt đầu bằng b.', explanation: 'book = quyển sách.' },
-  { minGrade: 3, prompt: 'Fill in the blank: He ___ to school every day. (go/goes)', answer: 'goes', hint: 'Chủ ngữ "He" thêm es vào động từ go.', explanation: 'He goes to school every day.' },
-  { minGrade: 4, prompt: 'Fill in the blank: My sister is ___ English now. (study -> V-ing)', answer: 'studying', hint: 'Thêm ing vào sau study.', explanation: 'is studying.' },
-  { minGrade: 5, prompt: 'Fill in the blank (past tense of "go"): Yesterday I ___ to the park.', answer: 'went', hint: 'Quá khứ bất quy tắc của go là went.', explanation: 'Yesterday I went to the park.' },
+const EN_INPUT_BANK: { minGrade: Grade; minTier: number; prompt: string; answer: string; hint: string; explanation: string }[] = [
+  { minGrade: 1, minTier: 1, prompt: 'Type the English word for "quả táo":', answer: 'apple', hint: 'Bắt đầu bằng chữ a (5 chữ cái).', explanation: 'apple = quả táo.' },
+  { minGrade: 1, minTier: 1, prompt: 'Type the English word for "con chó":', answer: 'dog', hint: '3 chữ cái, bắt đầu bằng d.', explanation: 'dog = con chó.' },
+  { minGrade: 1, minTier: 2, prompt: 'Type the English word for "mặt trời":', answer: 'sun', hint: '3 chữ cái, bắt đầu bằng s.', explanation: 'sun = mặt trời.' },
+  { minGrade: 1, minTier: 2, prompt: 'Type the English word for "con mèo":', answer: 'cat', hint: '3 chữ cái, bắt đầu bằng c.', explanation: 'cat = con mèo.' },
+  { minGrade: 2, minTier: 2, prompt: 'Fill in the blank (am/is/are): They ___ happy.', answer: 'are', hint: 'Chủ ngữ số nhiều "They" đi với are.', explanation: 'They are happy.' },
+  { minGrade: 2, minTier: 2, prompt: 'Type the English word for "quyển sách":', answer: 'book', hint: '4 chữ cái, bắt đầu bằng b.', explanation: 'book = quyển sách.' },
+  { minGrade: 3, minTier: 3, prompt: 'Fill in the blank: He ___ to school every day. (go/goes)', answer: 'goes', hint: 'Chủ ngữ "He" thêm es vào động từ go.', explanation: 'He goes to school every day.' },
+  { minGrade: 3, minTier: 3, prompt: 'Fill in the preposition (in/on/at): We have English ___ Friday.', answer: 'on', hint: 'Trước thứ trong tuần dùng "on".', explanation: 'On Friday.' },
+  { minGrade: 4, minTier: 3, prompt: 'Fill in the blank: My sister is ___ English now. (study -> V-ing)', answer: 'studying', hint: 'Thêm ing vào sau study.', explanation: 'is studying.' },
+  { minGrade: 4, minTier: 4, prompt: 'Fill in the comparative of "tall": Nam is ___ than Minh.', answer: 'taller', hint: 'Thêm -er vào sau tính từ ngắn "tall".', explanation: 'taller than = cao hơn.' },
+  { minGrade: 4, minTier: 4, prompt: 'Fill in the preposition (in/on/at): The train arrives ___ 8 o\'clock.', answer: 'at', hint: 'Trước giờ cụ thể dùng "at".', explanation: 'at 8 o\'clock.' },
+  { minGrade: 4, minTier: 4, prompt: 'Type the English word for "thư viện":', answer: 'library', hint: 'Bắt đầu bằng chữ l (7 chữ cái).', explanation: 'library = thư viện.' },
+  { minGrade: 5, minTier: 4, prompt: 'Fill in the blank (past tense of "go"): Yesterday I ___ to the park.', answer: 'went', hint: 'Quá khứ bất quy tắc của go là went.', explanation: 'Yesterday I went to the park.' },
+  { minGrade: 5, minTier: 4, prompt: 'Fill in the blank (past tense of "eat"): Last night we ___ noodles.', answer: 'ate', hint: 'Quá khứ bất quy tắc của eat là ate (3 chữ cái).', explanation: 'Last night we ate noodles.' },
+  { minGrade: 5, minTier: 4, prompt: 'Fill in the superlative of "big": The blue whale is the ___ animal.', answer: 'biggest', hint: 'Gấp đôi chữ g rồi thêm -est.', explanation: 'the biggest = lớn nhất.' },
 ];
 
-const EN_VOCAB_PAIRS: MatchPair[] = [
+const EN_VOCAB_PAIRS_BASIC: MatchPair[] = [
   { left: 'apple', right: 'quả táo' },
   { left: 'bird', right: 'con chim' },
   { left: 'school', right: 'trường học' },
@@ -773,6 +795,21 @@ const EN_VOCAB_PAIRS: MatchPair[] = [
   { left: 'tree', right: 'cái cây' },
   { left: 'book', right: 'quyển sách' },
   { left: 'family', right: 'gia đình' },
+];
+
+const EN_VOCAB_PAIRS_ADVANCED: MatchPair[] = [
+  { left: 'adventure', right: 'cuộc phiêu lưu' },
+  { left: 'library', right: 'thư viện' },
+  { left: 'scientist', right: 'nhà khoa học' },
+  { left: 'mountain', right: 'ngọn núi' },
+  { left: 'weather', right: 'thời tiết' },
+  { left: 'celebrate', right: 'ăn mừng / kỷ niệm' },
+  { left: 'delicious', right: 'ngon miệng' },
+  { left: 'environment', right: 'môi trường' },
+  { left: 'dictionary', right: 'từ điển' },
+  { left: 'museum', right: 'viện bảo tàng' },
+  { left: 'journey', right: 'hành trình' },
+  { left: 'dangerous', right: 'nguy hiểm' },
 ];
 
 const EN_SENTENCES_BY_GRADE: Record<Grade, string[]> = {
@@ -788,9 +825,28 @@ export function generateEndlessEnglishQuestions(
   stageNumber: number,
   count = 5
 ): Question[] {
+  const tier = getTierForStage(stageNumber);
   const rng = createRng(`en-g${grade}-s${stageNumber}`);
-  const eligibleChoices = EN_CHOICE_BANK.filter((item) => item.minGrade <= grade);
-  const eligibleInputs = EN_INPUT_BANK.filter((item) => item.minGrade <= grade);
+
+  const baseChoices = EN_CHOICE_BANK.filter((item) => item.minGrade <= grade);
+  const tierChoices =
+    tier >= 4 && grade >= 4
+      ? baseChoices.filter((item) => item.minTier >= 4)
+      : tier >= 3 && grade >= 3
+      ? baseChoices.filter((item) => item.minTier >= 3)
+      : baseChoices;
+  const eligibleChoices = tierChoices.length >= 2 ? tierChoices : baseChoices;
+
+  const baseInputs = EN_INPUT_BANK.filter((item) => item.minGrade <= grade);
+  const tierInputs =
+    tier >= 4 && grade >= 4
+      ? baseInputs.filter((item) => item.minTier >= 4)
+      : tier >= 3 && grade >= 3
+      ? baseInputs.filter((item) => item.minTier >= 3)
+      : baseInputs;
+  const eligibleInputs = tierInputs.length >= 1 ? tierInputs : baseInputs;
+
+  const vocabPool = tier >= 4 && grade >= 4 ? EN_VOCAB_PAIRS_ADVANCED : EN_VOCAB_PAIRS_BASIC;
   const sentencePool = EN_SENTENCES_BY_GRADE[grade];
 
   const out: Question[] = [];
@@ -827,7 +883,7 @@ export function generateEndlessEnglishQuestions(
         speechLang: 'en-US',
       });
     } else if (slot === 2) {
-      const pairs = rng.shuffle(EN_VOCAB_PAIRS).slice(0, 3);
+      const pairs = rng.shuffle(vocabPool).slice(0, 3);
       out.push({
         id: qid,
         type: 'match',
