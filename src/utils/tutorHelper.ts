@@ -313,75 +313,118 @@ export function buildMasteryVariant(question: Question, retryRound: number): Que
       question.threeGroupVisual
   );
 
-  // Pattern 1: Simple arithmetic "A + B = ?" / "A - B = ?" / "A × B = ?"
-  const arithMatch = question.prompt.match(/(\d+)\s*([+\-−×x])\s*(\d+)\s*=\s*\?/);
+  // Pattern 1: Pure 2-operand whole-number arithmetic "Tính: A + B = ?" / "A - B = ?" / "A × B = ?"
+  const trimmedPrompt = question.prompt.trim();
+  const arithMatch = trimmedPrompt.match(
+    /^([^0-9+\-−×x÷*/().,]+:\s*|^)(\d+)\s*([+\-−×])\s*(\d+)\s*=\s*\?$/
+  );
   if (arithMatch && !hasVisualAid) {
-    const origA = Number(arithMatch[1]);
-    const op = arithMatch[2];
-    const origB = Number(arithMatch[3]);
-    const shift = retryRound === 1 ? 1 : 2;
-    let newA = origA + shift;
-    let newB = origB;
-    let ans = 0;
-    let opLabel: '+' | '-' | '×' = '+';
+    const prefix = arithMatch[1] || '';
+    const origA = Number(arithMatch[2]);
+    const op = arithMatch[3];
+    const origB = Number(arithMatch[4]);
+    const expectedOrig =
+      op === '+' ? origA + origB : op === '×' ? origA * origB : origA - origB;
 
-    if (op === '+') {
-      ans = newA + newB;
-      opLabel = '+';
-    } else if (op === '-' || op === '−') {
-      newA = Math.max(origA + shift, origB + 1);
-      ans = newA - newB;
-      opLabel = '-';
-    } else {
-      newA = origA;
-      newB = Math.max(2, origB + (origB >= 9 ? -1 : 1));
-      ans = newA * newB;
-      opLabel = '×';
+    // Only mutate when the original question's answer matches the 2-operand expression itself
+    if (String(expectedOrig) === question.correctAnswer.trim()) {
+      const candidateShifts = retryRound === 1 ? [1, -1, 2, -2] : [2, -2, 1, -1];
+      let newA: number | null = null;
+      let newB = origB;
+      let ans = 0;
+      let opLabel: '+' | '-' | '×' = '+';
+
+      if (op === '+') {
+        opLabel = '+';
+        const origNoCarry = (origA % 10) + (origB % 10) < 10;
+        const mustKeepNoCarry =
+          trimmedPrompt.toLowerCase().includes('không nhớ') || origNoCarry;
+        for (const s of candidateShifts) {
+          const candA = origA + s;
+          if (candA <= 0) continue;
+          if (mustKeepNoCarry && (candA % 10) + (origB % 10) >= 10) continue;
+          if (origA + origB <= 10 && candA + origB > 10) continue;
+          newA = candA;
+          ans = candA + origB;
+          break;
+        }
+      } else if (op === '-' || op === '−') {
+        opLabel = '-';
+        const origNoBorrow = origA >= 10 && origA % 10 >= origB % 10;
+        const mustKeepNoBorrow =
+          trimmedPrompt.toLowerCase().includes('không nhớ') || origNoBorrow;
+        for (const s of candidateShifts) {
+          const candA = origA + s;
+          if (candA <= origB) continue;
+          if (mustKeepNoBorrow && candA % 10 < origB % 10) continue;
+          if (origA < 20 && origA > 10 && origB < 10 && origA % 10 < origB) {
+            if (candA >= 20 || candA % 10 >= origB) continue;
+          }
+          newA = candA;
+          ans = candA - origB;
+          break;
+        }
+      } else {
+        opLabel = '×';
+        const candB = Math.max(2, origB + (origB >= 9 ? -1 : retryRound === 1 ? 1 : -1));
+        if (candB !== origB) {
+          newA = origA;
+          newB = candB;
+          ans = newA * newB;
+        }
+      }
+
+      if (newA !== null) {
+        const newPrompt = `${prefix}${newA} ${opLabel} ${newB} = ?`;
+        const newCorrect = String(ans);
+        const newOptions = question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined;
+        const { hint, explanation } = buildArithmeticHintAndExplanation(newA, opLabel, newB, ans);
+
+        return {
+          ...question,
+          id: `${question.id}-retry-${retryRound}`,
+          prompt: newPrompt,
+          options: newOptions,
+          correctAnswer: newCorrect,
+          acceptedAnswers: [newCorrect],
+          hint,
+          explanation,
+          scaffoldQuestion: undefined,
+          isReviewQuestion: true,
+        };
+      }
     }
-
-    const newPrompt = question.prompt.replace(arithMatch[0], `${newA} ${opLabel} ${newB} = ?`);
-    const newCorrect = String(ans);
-    const newOptions = question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined;
-    const { hint, explanation } = buildArithmeticHintAndExplanation(newA, opLabel, newB, ans);
-
-    return {
-      ...question,
-      id: `${question.id}-retry-${retryRound}`,
-      prompt: newPrompt,
-      options: newOptions,
-      correctAnswer: newCorrect,
-      acceptedAnswers: [newCorrect],
-      hint,
-      explanation,
-      scaffoldQuestion: undefined,
-      isReviewQuestion: true,
-    };
   }
 
-  // Pattern 2: Missing number "A + □ = C"
-  const missingMatch = question.prompt.match(/(\d+)\s*\+\s*□\s*=\s*(\d+)/);
+  // Pattern 2: Pure missing number "A + □ = C"
+  const missingMatch = trimmedPrompt.match(
+    /^([^0-9+\-−×x÷*/().,]+:\s*|^)(\d+)\s*\+\s*□\s*=\s*(\d+)$/
+  );
   if (missingMatch && !hasVisualAid) {
-    const origA = Number(missingMatch[1]);
-    const origC = Number(missingMatch[2]);
-    const shift = retryRound === 1 ? 1 : 2;
-    const newA = origA + shift;
-    const newC = origC + shift + 1;
-    const ans = newC - newA;
-    if (ans > 0) {
-      const newPrompt = question.prompt.replace(missingMatch[0], `${newA} + □ = ${newC}`);
-      const newCorrect = String(ans);
-      return {
-        ...question,
-        id: `${question.id}-retry-${retryRound}`,
-        prompt: newPrompt,
-        options: question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined,
-        correctAnswer: newCorrect,
-        acceptedAnswers: [newCorrect],
-        hint: `Lấy tổng ${newC} trừ đi ${newA} nhé!`,
-        explanation: `Vì ${newA} + ${ans} = ${newC} nên số cần tìm là ${ans}.`,
-        scaffoldQuestion: undefined,
-        isReviewQuestion: true,
-      };
+    const prefix = missingMatch[1] || '';
+    const origA = Number(missingMatch[2]);
+    const origC = Number(missingMatch[3]);
+    if (String(origC - origA) === question.correctAnswer.trim()) {
+      const shift = retryRound === 1 ? 1 : 2;
+      const newA = origA + shift;
+      const newC = origC + shift + 1;
+      const ans = newC - newA;
+      if (ans > 0) {
+        const newPrompt = `${prefix}${newA} + □ = ${newC}`;
+        const newCorrect = String(ans);
+        return {
+          ...question,
+          id: `${question.id}-retry-${retryRound}`,
+          prompt: newPrompt,
+          options: question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined,
+          correctAnswer: newCorrect,
+          acceptedAnswers: [newCorrect],
+          hint: `Lấy tổng ${newC} trừ đi ${newA} nhé!`,
+          explanation: `Vì ${newA} + ${ans} = ${newC} nên số cần tìm là ${ans}.`,
+          scaffoldQuestion: undefined,
+          isReviewQuestion: true,
+        };
+      }
     }
   }
 

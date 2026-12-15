@@ -1,5 +1,6 @@
 import { journey } from '../src/data/journey';
 import { Grade, SubjectId } from '../src/types';
+import { buildMasteryVariant } from '../src/utils/tutorHelper';
 
 const grades: Grade[] = [1, 2, 3, 4, 5];
 const subjects: SubjectId[] = ['math', 'vietnamese', 'english'];
@@ -7,6 +8,7 @@ const subjects: SubjectId[] = ['math', 'vietnamese', 'english'];
 let totalStages = 0;
 let totalQuestions = 0;
 let arithmeticVerified = 0;
+let retryVariantsVerified = 0;
 const errors: string[] = [];
 
 function evalSimpleExpr(raw: string): number | null {
@@ -112,13 +114,47 @@ for (const g of grades) {
             }
           }
         }
+
+        // Verify Mastery Retry Loop variants (rounds 1 & 2) never corrupt math answers or options
+        for (const retryRound of [1, 2]) {
+          const v = buildMasteryVariant(q, retryRound);
+          retryVariantsVerified++;
+          if (v.type === 'choice') {
+            if (!v.options || !v.options.includes(v.correctAnswer) || new Set(v.options).size !== v.options.length) {
+              errors.push(`G${g} ${s} S${st.number} ${v.id}: invalid retry options ${JSON.stringify(v.options)} for ans=${v.correctAnswer}`);
+            }
+          }
+          if (s === 'math' && v.prompt !== q.prompt) {
+            const vEqMatch = v.prompt.match(/(\(?[\d.,]+(?:\s*[+\-×÷−:]\s*\(?[\d.,]+\)?)+\)?)\s*=\s*\?/);
+            if (vEqMatch && !v.prompt.includes('□') && !v.prompt.includes('___') && !v.prompt.includes('x')) {
+              const expected = evalSimpleExpr(vEqMatch[1].replace(/:/g, '/'));
+              const actual = Number(String(v.correctAnswer).replace(',', '.'));
+              if (expected !== null && Number.isFinite(actual) && Math.abs(expected - actual) > 0.01) {
+                errors.push(`G${g} math S${st.number} ${v.id}: retry arithmetic mismatch "${v.prompt}" expected=${expected} actual=${actual}`);
+              }
+            }
+            if (v.prompt.toLowerCase().includes('không nhớ')) {
+              const ncMatch = v.prompt.match(/(\d+)\s*([+\-−])\s*(\d+)\s*=\s*\?/);
+              if (ncMatch) {
+                const na = Number(ncMatch[1]);
+                const nb = Number(ncMatch[3]);
+                if (ncMatch[2] === '+' && (na % 10) + (nb % 10) >= 10) {
+                  errors.push(`G${g} math S${st.number} ${v.id}: retry broke no-carry "${v.prompt}"`);
+                }
+                if (ncMatch[2] !== '+' && na % 10 < nb % 10) {
+                  errors.push(`G${g} math S${st.number} ${v.id}: retry broke no-borrow "${v.prompt}"`);
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
 }
 
 console.log(
-  `VALIDATOR SUMMARY: ${totalStages} stages, ${totalQuestions} questions checked, ${arithmeticVerified} arithmetic/comparison equations verified, ${errors.length} errors.`
+  `VALIDATOR SUMMARY: ${totalStages} stages, ${totalQuestions} questions checked, ${arithmeticVerified} arithmetic/comparison equations verified, ${retryVariantsVerified} mastery retry variants verified, ${errors.length} errors.`
 );
 if (errors.length > 0) {
   console.error(errors.slice(0, 20).join('\n'));
