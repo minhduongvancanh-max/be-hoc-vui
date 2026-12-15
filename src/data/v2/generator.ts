@@ -1,5 +1,6 @@
 import { Grade, Question, SubjectId } from '../../types';
-import { generateEndlessQuestions } from '../endlessGenerator';
+import { generateVietnameseV2Questions } from './vietnameseV2';
+import { generateEnglishV2Questions } from './englishV2';
 
 export type V2Tier = 1 | 2 | 3 | 4;
 
@@ -704,8 +705,8 @@ export function generateV2StageQuestions(
     return results;
   }
 
-  // For Vietnamese & English, map V2 4-tier stage cleanly onto endlessGenerator (which already has audited Tier 2-4+ banks)
-  // Shift stageNumber so Tier 1 uses stages 16-25, Tier 2 uses 31-45, Tier 3 uses 46-60, Tier 4 uses 61+
-  const mappedStage = tier === 1 ? 15 + stageNumber : tier === 2 ? 30 + (stageNumber - 25) : tier === 3 ? 45 + (stageNumber - 50) : 60 + (stageNumber - 75);
-  return generateEndlessQuestions(subject, grade, mappedStage, count);
+  if (subject === 'vietnamese') {
+    return generateVietnameseV2Questions(grade, stageNumber, count);
+  }
+  return generateEnglishV2Questions(grade, stageNumber, count);
 }
