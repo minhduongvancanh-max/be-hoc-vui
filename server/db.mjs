@@ -24,9 +24,17 @@ if (dbDriver === 'postgres') {
     throw new Error('DATABASE_URL must be a PostgreSQL connection URL.');
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const renderInternal = /^dpg-[a-z0-9-]+$/i.test(url.hostname);
+  const sslMode = (url.searchParams.get('sslmode') || '').toLowerCase();
+  const ssl =
+    local || renderInternal || sslMode === 'disable'
+      ? false
+      : url.hostname.endsWith('.render.com')
+        ? { rejectUnauthorized: false }
+        : { rejectUnauthorized: true };
   pool = new pg.Pool({
     connectionString: url.href,
-    ssl: local ? false : { rejectUnauthorized: true },
+    ssl,
   });
 } else {
   const { DatabaseSync } = await import('node:sqlite');
