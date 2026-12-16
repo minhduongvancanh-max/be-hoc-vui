@@ -40,6 +40,11 @@ import type { Stage } from './data/journey';
 import { ConfettiBurst } from './components/ConfettiBurst';
 const BubblePopGame = lazy(() => import('./components/BubblePopGame').then(m => ({default: m.BubblePopGame})));
 const PetRoomModal = lazy(() => import('./components/PetRoomModal').then(m => ({default: m.PetRoomModal})));
+const PlacementTestModal = lazy(() => import('./components/PlacementTestModal').then(m => ({default: m.PlacementTestModal})));
+const DictationStoryStudio = lazy(() => import('./components/DictationStoryStudio').then(m => ({default: m.DictationStoryStudio})));
+const WeeklyArena = lazy(() => import('./components/WeeklyArena').then(m => ({default: m.WeeklyArena})));
+const CertificateModal = lazy(() => import('./components/CertificateModal').then(m => ({default: m.CertificateModal})));
+import type { StudioMode } from './components/DictationStoryStudio';
 import { isSoundEnabled, playClickSound, playSuccessFanfare, setSoundEnabled } from './utils/sound';
 
 const DailyQuests = lazy(() => import('./components/DailyQuests').then(m => ({default: m.DailyQuests})));
@@ -72,6 +77,13 @@ export function App() {
   const [showEyeBreak, setShowEyeBreak] = useState(false);
   const [showBubbleGame, setShowBubbleGame] = useState(false);
   const [showPetRoom, setShowPetRoom] = useState(false);
+  const [activeFeature, setActiveFeature] = useState<null | 'placement' | StudioMode | 'arena'>(null);
+  const [certificateData, setCertificateData] = useState<null | {
+    title: string;
+    subtitle: string;
+    badgeText?: string;
+    grade?: Grade;
+  }>(null);
   const [treasureToast, setTreasureToast] = useState('');
   const [confettiActive, setConfettiActive] = useState(false);
   const [reviewLocked, setReviewLocked] = useState(false);
@@ -235,6 +247,7 @@ export function App() {
       saveProfileId(profileId);
       setActiveLesson(null);
       setShowBubbleGame(false);
+      setActiveFeature(null);
       void loadSession(profileId);
     });
   }
@@ -253,6 +266,7 @@ export function App() {
         setProgress([]);
         setActiveLesson(null);
         setShowBubbleGame(false);
+        setActiveFeature(null);
         setActiveTab('map');
         setProfileMenuOpen(false);
       })();
@@ -353,6 +367,38 @@ export function App() {
     const res = await api.redeemReward(rewardId);
     setUser(res.user);
     setRedemptions(res.redemptions);
+  }
+
+  function openCertificate(title: string, subtitle: string, badgeText?: string, grade?: Grade) {
+    setCertificateData({ title, subtitle, badgeText, grade });
+  }
+
+  async function handleFeatureReward(payload: {
+    lessonId: string;
+    lessonTitle: string;
+    subject: SubjectId;
+    grade: Grade;
+    score: number;
+    totalQuestions: number;
+    durationSeconds?: number;
+  }) {
+    const res = await api.completeLesson({
+      lessonId: payload.lessonId,
+      lessonTitle: payload.lessonTitle,
+      subject: payload.subject,
+      grade: payload.grade,
+      level: 'standard',
+      score: payload.score,
+      totalQuestions: payload.totalQuestions,
+      durationSeconds: payload.durationSeconds ?? 120,
+    });
+    setUser(res.user);
+    setProgress(res.progress);
+    setTodayLessonsCompleted(res.todayLessonsCompleted);
+    if (res.starDelta > 0) {
+      setTreasureToast(`⭐ Tuyệt vời! Bé nhận thêm +${res.starDelta} sao thưởng vào ví!`);
+      window.setTimeout(() => setTreasureToast(''), 3200);
+    }
   }
 
   async function handleCompleteLesson(result: {
@@ -551,7 +597,7 @@ export function App() {
         )}
 
         {/* MAIN SCROLLABLE VIEWPORT */}
-        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
+        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame && !activeFeature ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
           <Suspense
             fallback={
               <div className="min-h-[260px] flex items-center justify-center p-6">
@@ -564,7 +610,62 @@ export function App() {
               </div>
             }
           >
-          {showBubbleGame ? (
+          {activeFeature === 'placement' ? (
+            <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome="1">
+              <PlacementTestModal
+                initialGrade={selectedGrade}
+                childName={user.childName}
+                onExit={() => setActiveFeature(null)}
+                onJumpToSubject={(g, subj) => {
+                  setSelectedGrade(g);
+                  setSelectedSubject(subj);
+                  setActiveFeature(null);
+                  setActiveTab('map');
+                }}
+                onOpenCertificate={(title, subtitle, g) => openCertificate(title, subtitle, '🎯 KIỂM TRA ĐẦU VÀO', g)}
+                onFinishSave={async ({ grade, score, totalQuestions, durationSeconds }) => {
+                  await handleFeatureReward({
+                    lessonId: `dynamic-placement-g${grade}-${Date.now()}`,
+                    lessonTitle: `Kiểm tra đầu vào 3 môn · Lớp ${grade}`,
+                    subject: 'math',
+                    grade,
+                    score,
+                    totalQuestions,
+                    durationSeconds,
+                  });
+                }}
+              />
+            </div>
+          ) : activeFeature === 'dictation' || activeFeature === 'story' || activeFeature === 'listening' ? (
+            <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome="1">
+              <DictationStoryStudio
+                initialGrade={selectedGrade}
+                initialMode={activeFeature}
+                onExit={() => setActiveFeature(null)}
+                onRewardStars={async (payload) => {
+                  await handleFeatureReward({
+                    lessonId: `dynamic-${payload.lessonId}-${Date.now()}`,
+                    lessonTitle: payload.lessonTitle,
+                    subject: payload.subject,
+                    grade: payload.grade,
+                    score: payload.score,
+                    totalQuestions: payload.totalQuestions,
+                    durationSeconds: 120,
+                  });
+                }}
+              />
+            </div>
+          ) : activeFeature === 'arena' ? (
+            <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome="3">
+              <WeeklyArena
+                initialGrade={selectedGrade}
+                childName={user.childName}
+                onExit={() => setActiveFeature(null)}
+                onUserUpdated={(updatedUser) => setUser(updatedUser)}
+                onOpenCertificate={openCertificate}
+              />
+            </div>
+          ) : showBubbleGame ? (
             <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome={activeBiome}>
               <BubblePopGame
                 stageId={stage?.id} stageNumber={stage?.number} profileId={user.activeProfileId}
@@ -624,6 +725,9 @@ export function App() {
             ) : <SagaMap grade={selectedGrade} subject={selectedSubject} stages={stages} progress={progressMap}
               claimed={claimedTreasures} selectGrade={setSelectedGrade} selectSubject={setSelectedSubject}
               start={startStage} review={launchWrongReview} mistakes={wrongQuestions.length}
+              onOpenPlacement={() => setActiveFeature('placement')}
+              onOpenStudio={(mode) => setActiveFeature(mode)}
+              onOpenArena={() => setActiveFeature('arena')}
               practice={() => {
                 const final = stages[14];
                 const build = () => ({...final.build(), id: `practice-${selectedGrade}-${selectedSubject}`, title: 'Luyện tiếp', isExam: false, questions: final.build().questions.slice(0,5).map(q=>({...q,isReviewQuestion:true}))});
@@ -640,6 +744,7 @@ export function App() {
                 redemptions={redemptions}
                 onEquipAccessory={handleEquipAccessory}
                 onRedeemReward={handleRedeemReward}
+                onOpenCertificate={openCertificate}
               />
             </div>
           ) : (
@@ -661,7 +766,7 @@ export function App() {
         <nav className="mc-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-2 py-1.5">
           <div className="grid grid-cols-3 gap-1.5">
             {bottomTabs.map((tab) => {
-              const active = activeTab === tab.id && !activeLesson;
+              const active = activeTab === tab.id && !activeLesson && !showBubbleGame && !activeFeature;
               return (
                 <button
                   key={tab.id}
@@ -671,6 +776,7 @@ export function App() {
                       setReviewLocked(false);
                       setActiveLesson(null);
                       setShowBubbleGame(false);
+                      setActiveFeature(null);
                       setStage(null);
                       setActiveTab(tab.id);
                     });
@@ -738,6 +844,17 @@ export function App() {
         accessory={user.accessory}
         totalStars={user.totalStars}
         onClose={() => setShowPetRoom(false)}
+      /></Suspense>}
+
+      {certificateData && <Suspense fallback={null}><CertificateModal
+        open={Boolean(certificateData)}
+        childName={user.childName}
+        grade={certificateData.grade ?? selectedGrade}
+        totalStars={user.totalStars}
+        title={certificateData.title}
+        subtitle={certificateData.subtitle}
+        badgeText={certificateData.badgeText}
+        onClose={() => setCertificateData(null)}
       /></Suspense>}
 
       <EyeCareModal

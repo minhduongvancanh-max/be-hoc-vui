@@ -611,6 +611,198 @@ app.post('/api/attempts', authMiddleware, writeRoute(async (db, req) => {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Không thể ghi nhận lượt học.' });
 }));
 
+function getCurrentWeekKey(nowMs = Date.now()) {
+  const vnDateStr = getTodayStr(nowMs); // YYYY-MM-DD in VN timezone
+  const [y, m, d] = vnDateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((dt.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function arenaMedalStars(medal) {
+  if (medal === 'gold') return 5;
+  if (medal === 'silver') return 3;
+  if (medal === 'bronze') return 2;
+  return 0;
+}
+
+app.get('/api/arena/status', authMiddleware, async (req, res) => {
+  const { active } = await resolveActiveProfile(db, req);
+  const grade = Math.min(5, Math.max(1, Number(req.query.grade) || active.grade));
+  const weekKey = getCurrentWeekKey();
+
+  const myRow = await db.queryOne(
+    'SELECT * FROM weekly_arena_scores WHERE week_key = ? AND profile_id = ? AND grade = ?',
+    weekKey,
+    active.id,
+    grade
+  );
+
+  const boardRows = await db.queryAll(
+    `SELECT profile_id, child_name, avatar, best_score, total_questions, best_duration_seconds, medal, updated_at
+     FROM weekly_arena_scores
+     WHERE week_key = ? AND grade = ?
+     ORDER BY best_score DESC, best_duration_seconds ASC, updated_at ASC
+     LIMIT 10`,
+    weekKey,
+    grade
+  );
+
+  res.set('Cache-Control', 'no-store').json({
+    weekKey,
+    grade,
+    myBest: myRow
+      ? {
+          bestScore: Number(myRow.best_score),
+          totalQuestions: Number(myRow.total_questions),
+          bestDurationSeconds: Number(myRow.best_duration_seconds),
+          medal: myRow.medal,
+          attempts: Number(myRow.attempts),
+        }
+      : null,
+    leaderboard: boardRows.map((r, idx) => ({
+      rank: idx + 1,
+      profileId: Number(r.profile_id),
+      childName: r.child_name,
+      avatar: r.avatar,
+      bestScore: Number(r.best_score),
+      totalQuestions: Number(r.total_questions),
+      bestDurationSeconds: Number(r.best_duration_seconds),
+      medal: r.medal,
+      isMe: Number(r.profile_id) === Number(active.id),
+    })),
+  });
+});
+
+app.post('/api/arena/submit', authMiddleware, writeRoute(async (db, req) => {
+  const { active } = await resolveActiveProfile(db, req);
+  const { grade: rawGrade, score: rawScore, totalQuestions: rawTotal = 10, durationSeconds = 120 } = req.body || {};
+  const grade = Math.min(5, Math.max(1, Number(rawGrade) || active.grade));
+  const totalQuestions = Math.max(1, Math.min(20, Number(rawTotal) || 10));
+  const score = Math.max(0, Math.min(totalQuestions, Number(rawScore) || 0));
+  const duration = Math.max(5, Math.min(1800, Math.round(Number(durationSeconds) || 120)));
+
+  const ratio = score / totalQuestions;
+  const medal = ratio >= 0.9 ? 'gold' : ratio >= 0.7 ? 'silver' : ratio >= 0.5 ? 'bronze' : 'none';
+  const weekKey = getCurrentWeekKey();
+  const nowIso = new Date().toISOString();
+
+  const existing = await db.queryOne(
+    'SELECT * FROM weekly_arena_scores WHERE week_key = ? AND profile_id = ? AND grade = ?',
+    weekKey,
+    active.id,
+    grade
+  );
+
+  const newStarsLevel = arenaMedalStars(medal);
+  let starDelta = newStarsLevel;
+
+  if (existing) {
+    const prevStarsLevel = arenaMedalStars(existing.medal);
+    starDelta = Math.max(0, newStarsLevel - prevStarsLevel);
+    const isBetter =
+      score > Number(existing.best_score) ||
+      (score === Number(existing.best_score) && duration < Number(existing.best_duration_seconds));
+    const bestScore = isBetter ? score : Number(existing.best_score);
+    const bestDur = isBetter ? duration : Number(existing.best_duration_seconds);
+    const bestMedal = newStarsLevel > prevStarsLevel ? medal : existing.medal;
+
+    await db.execute(
+      `UPDATE weekly_arena_scores
+       SET child_name = ?, avatar = ?, best_score = ?, total_questions = ?, best_duration_seconds = ?, medal = ?, attempts = attempts + 1, updated_at = ?
+       WHERE week_key = ? AND profile_id = ? AND grade = ?`,
+      active.child_name,
+      active.avatar,
+      bestScore,
+      totalQuestions,
+      bestDur,
+      bestMedal,
+      nowIso,
+      weekKey,
+      active.id,
+      grade
+    );
+  } else {
+    await db.execute(
+      `INSERT INTO weekly_arena_scores (week_key, profile_id, grade, child_name, avatar, best_score, total_questions, best_duration_seconds, medal, attempts, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      weekKey,
+      active.id,
+      grade,
+      active.child_name,
+      active.avatar,
+      score,
+      totalQuestions,
+      duration,
+      medal,
+      nowIso
+    );
+  }
+
+  const starsEarned = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : ratio >= 0.5 ? 1 : 0;
+  await db.execute(
+    `INSERT INTO activity_logs_v2 (profile_id, lesson_id, lesson_title, subject, grade, level, score, total_questions, stars_earned, duration_seconds, studied_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    active.id,
+    `arena-${weekKey}-g${grade}`,
+    `Đấu trường Tuần ${weekKey} · Lớp ${grade}`,
+    'math',
+    grade,
+    'advanced',
+    score,
+    totalQuestions,
+    starsEarned,
+    duration,
+    nowIso
+  );
+
+  const now = Date.parse(nowIso);
+  const today = getTodayStr(now);
+  const nextStreak = await advanceStreak(db, active, now);
+  const nextTotalStars = Number(active.total_stars || 0) + starDelta;
+  await db.execute(
+    'UPDATE child_profiles SET total_stars = ?, streak_days = ?, last_study_date = ? WHERE id = ?',
+    nextTotalStars,
+    nextStreak,
+    today,
+    active.id
+  );
+
+  const profiles = await getUserProfiles(db, req.user.id);
+  const updatedActive = profiles.find((p) => p.id === active.id) || profiles[0];
+  const boardRows = await db.queryAll(
+    `SELECT profile_id, child_name, avatar, best_score, total_questions, best_duration_seconds, medal, updated_at
+     FROM weekly_arena_scores
+     WHERE week_key = ? AND grade = ?
+     ORDER BY best_score DESC, best_duration_seconds ASC, updated_at ASC
+     LIMIT 10`,
+    weekKey,
+    grade
+  );
+
+  return respond(200, {
+    weekKey,
+    medal,
+    starDelta,
+    starsEarned,
+    user: sanitizeAccount(req.user, profiles, updatedActive),
+    leaderboard: boardRows.map((r, idx) => ({
+      rank: idx + 1,
+      profileId: Number(r.profile_id),
+      childName: r.child_name,
+      avatar: r.avatar,
+      bestScore: Number(r.best_score),
+      totalQuestions: Number(r.total_questions),
+      bestDurationSeconds: Number(r.best_duration_seconds),
+      medal: r.medal,
+      isMe: Number(r.profile_id) === Number(active.id),
+    })),
+  });
+}));
+
 app.get('/api/skills/mastery', authMiddleware, async (req, res) => {
   const { active } = await resolveActiveProfile(db, req);
   const report = await getParentSkillReport(db, active.id);

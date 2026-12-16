@@ -18,6 +18,9 @@ interface Props {
   practice: () => void;
   review: () => void;
   mistakes: number;
+  onOpenPlacement?: () => void;
+  onOpenStudio?: (mode: 'dictation' | 'story' | 'listening') => void;
+  onOpenArena?: () => void;
 }
 
 interface BiomeTheme {
@@ -147,6 +150,9 @@ export function SagaMap({
   practice,
   review,
   mistakes,
+  onOpenPlacement,
+  onOpenStudio,
+  onOpenArena,
 }: Props) {
   const done = (s: Stage) => (s.activity === 'chest' ? claimed.includes(s.id) : (progress[s.id]?.stars ?? 0) >= 1);
   const current = stages.find((s) => !done(s))?.number ?? stages.length + 1;
@@ -220,6 +226,52 @@ export function SagaMap({
           {currentTierMeta.emoji} {currentTierMeta.name}
         </span>
       </div>
+
+      {/* Compact 4-Button Voxel Activity Strip: Placement / Dictation+Story / English Listening / Weekly Arena */}
+      {(onOpenPlacement || onOpenStudio || onOpenArena) && (
+        <div className="mc-quick-strip" role="navigation" aria-label="Hoạt động nâng cao">
+          {onOpenPlacement && (
+            <button
+              type="button"
+              onClick={onOpenPlacement}
+              className="mc-quick-chip mc-quick-sky"
+            >
+              <span>🎯</span>
+              <span>Test đầu vào</span>
+            </button>
+          )}
+          {onOpenStudio && (
+            <button
+              type="button"
+              onClick={() => onOpenStudio('dictation')}
+              className="mc-quick-chip mc-quick-emerald"
+            >
+              <span>✍️</span>
+              <span>Chính tả &amp; Đọc</span>
+            </button>
+          )}
+          {onOpenStudio && (
+            <button
+              type="button"
+              onClick={() => onOpenStudio('listening')}
+              className="mc-quick-chip mc-quick-violet"
+            >
+              <span>🎧</span>
+              <span>Nghe Anh</span>
+            </button>
+          )}
+          {onOpenArena && (
+            <button
+              type="button"
+              onClick={onOpenArena}
+              className="mc-quick-chip mc-quick-gold"
+            >
+              <span>🏟️</span>
+              <span>Đấu trường</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Slim Right-Edge Biome Scrubber: smooth-scrolls within the SAME continuous canvas */}
       <aside className="mc-biome-rail" aria-label="Chuyển nhanh vùng đất">

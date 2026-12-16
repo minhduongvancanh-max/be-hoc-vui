@@ -12,6 +12,7 @@ interface AchievementsViewProps {
   redemptions: RewardRedemption[];
   onEquipAccessory: (accessory: string) => Promise<void>;
   onRedeemReward: (rewardId: number) => Promise<void>;
+  onOpenCertificate?: (title: string, subtitle: string, badgeText?: string) => void;
 }
 
 const ACCESSORIES = [
@@ -39,6 +40,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
   redemptions,
   onEquipAccessory,
   onRedeemReward,
+  onOpenCertificate,
 }) => {
   const [redeemMsg, setRedeemMsg] = useState('');
   const [burst, setBurst] = useState(false);
@@ -99,6 +101,23 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
               ? `Còn ${Math.max(0, rank.next - user.totalStars)} sao nữa là lên hạng tiếp theo!`
               : 'Bé đã đạt danh hiệu cao nhất — Trạng Nguyên Nhí!'}
           </p>
+          {onOpenCertificate && (
+            <div className="pt-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenCertificate(
+                    `Danh Hiệu: ${rank.title}`,
+                    `Hoàn thành xuất sắc ${passed.length} bài học, đạt chuỗi ${user.streakDays} ngày chăm chỉ và tích lũy ${user.totalStars} ngôi sao!`,
+                    `${rank.emoji} ${rank.title.toUpperCase()}`
+                  )
+                }
+                className="mc-btn mc-btn-gold inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm cursor-pointer"
+              >
+                <Award className="w-4 h-4" /> Tải Giấy Khen của Bé
+              </button>
+            </div>
+          )}
         </div>
         <img
           src="/images/celebration-trophy.jpg"

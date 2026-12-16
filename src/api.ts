@@ -251,4 +251,58 @@ export const api = {
       guessSignals: GuessSignalSummary[];
     }>('/api/skills/mastery');
   },
+
+  getArenaStatus(grade: Grade) {
+    return request<{
+      weekKey: string;
+      grade: Grade;
+      myBest: {
+        bestScore: number;
+        totalQuestions: number;
+        bestDurationSeconds: number;
+        medal: 'gold' | 'silver' | 'bronze' | 'none';
+        attempts: number;
+      } | null;
+      leaderboard: {
+        rank: number;
+        profileId: number;
+        childName: string;
+        avatar: string;
+        bestScore: number;
+        totalQuestions: number;
+        bestDurationSeconds: number;
+        medal: 'gold' | 'silver' | 'bronze' | 'none';
+        isMe: boolean;
+      }[];
+    }>(`/api/arena/status?grade=${grade}`);
+  },
+
+  submitArenaScore(payload: {
+    grade: Grade;
+    score: number;
+    totalQuestions: number;
+    durationSeconds: number;
+  }) {
+    return request<{
+      weekKey: string;
+      medal: 'gold' | 'silver' | 'bronze' | 'none';
+      starDelta: number;
+      starsEarned: number;
+      user: UserProfile;
+      leaderboard: {
+        rank: number;
+        profileId: number;
+        childName: string;
+        avatar: string;
+        bestScore: number;
+        totalQuestions: number;
+        bestDurationSeconds: number;
+        medal: 'gold' | 'silver' | 'bronze' | 'none';
+        isMe: boolean;
+      }[];
+    }>('/api/arena/submit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };

@@ -390,6 +390,25 @@ const schema = `
     PRIMARY KEY (profile_id, skill_id),
     FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS weekly_arena_scores (
+    week_key TEXT NOT NULL,
+    profile_id INTEGER NOT NULL,
+    grade INTEGER NOT NULL,
+    child_name TEXT NOT NULL,
+    avatar TEXT NOT NULL DEFAULT '🐼',
+    best_score INTEGER NOT NULL DEFAULT 0,
+    total_questions INTEGER NOT NULL DEFAULT 10,
+    best_duration_seconds INTEGER NOT NULL DEFAULT 600,
+    medal TEXT NOT NULL DEFAULT 'none',
+    attempts INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (week_key, profile_id, grade),
+    FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_weekly_arena_board
+    ON weekly_arena_scores (week_key, grade, best_score DESC, best_duration_seconds ASC);
 `;
 
 async function ensureDefaultRewards(db, userId) {
