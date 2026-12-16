@@ -601,21 +601,25 @@ function buildMathV2Question(
 
   // === GRADE 5: Số thập phân, Phần trăm, Tổng-Tỉ / Hiệu-Tỉ, Thể tích hình hộp, Toán chuyển động ===
   if (pattern === 0) {
-    // Số thập phân
+    // Số thập phân (dùng dấu phẩy thập phân chuẩn SGK Toán Lớp 5 Việt Nam)
+    const fmtViDec = (n: number | string) => String(n).replace('.', ',');
     const a = rng.int(12, 85) / 10;
     const b = rng.int(11, 65) / 10;
     const isAdd = slot % 2 === 0;
     const big = Math.max(a, b);
     const small = Math.min(a, b);
     const ans = Number((isAdd ? big + small : big - small).toFixed(1));
+    const bigVi = fmtViDec(big);
+    const smallVi = fmtViDec(small);
+    const ansVi = fmtViDec(ans);
     return {
       id: qid,
       type: 'choice',
-      prompt: `Tính số thập phân: ${big} ${isAdd ? '+' : '-'} ${small} = ?`,
-      options: makeNumericOptions(rng, ans, 8, false, 1),
-      correctAnswer: String(ans),
+      prompt: `Tính số thập phân: ${bigVi} ${isAdd ? '+' : '-'} ${smallVi} = ?`,
+      options: makeNumericOptions(rng, ans, 8, false, 1).map(fmtViDec),
+      correctAnswer: ansVi,
       hint: `Đặt dấu phẩy thẳng cột rồi ${isAdd ? 'cộng' : 'trừ'} như số tự nhiên.`,
-      explanation: `${big} ${isAdd ? '+' : '-'} ${small} = ${ans}.`,
+      explanation: `${bigVi} ${isAdd ? '+' : '-'} ${smallVi} = ${ansVi}.`,
       speechLang: 'vi-VN',
     };
   }

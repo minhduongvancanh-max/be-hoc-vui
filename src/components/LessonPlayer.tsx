@@ -17,7 +17,7 @@ import { Lesson, Question } from '../types';
 import './LessonWorld.css';
 import { SUBJECTS } from '../data/curriculum';
 import { playCorrectSound, playGentleBoong, playSuccessFanfare, unlockAudio } from '../utils/sound';
-import { speakText, stopSpeaking, unlockSpeechAudio } from '../utils/speech';
+import { getPromptSpeechPayload, speakText, stopSpeaking, unlockSpeechAudio } from '../utils/speech';
 import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
@@ -311,9 +311,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // Auto-read question aloud for Grades 1-2 (or whenever toggled on)
   useEffect(() => {
     if (stage !== 'quiz' || !currentQ || !autoRead || isChecked) return;
-    const text = currentQ.speechText || currentQ.prompt;
-    const lang = currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN';
-    const t = window.setTimeout(() => speak(text, lang), 250);
+    const payload = getPromptSpeechPayload(currentQ, lesson.subject);
+    const t = window.setTimeout(() => speak(payload.text, payload.lang), 250);
     return () => window.clearTimeout(t);
   }, [stage, currentIdx, masteryIdx, inMasteryRetry, autoRead, isChecked]);
 
@@ -428,8 +427,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     window.requestAnimationFrame(scrollLessonToTop);
   }
 
-  function normalize(val: string) {
-    return val.trim().toLowerCase().replace(/\s+/g, ' ');
+  function normalizeInput(val: string) {
+    return val
+      .trim()
+      .toLowerCase()
+      .replace(/(\d)\.(\d)/g, '$1,$2')
+      .replace(/(\d)\s+(\d{3})\b/g, '$1$2')
+      .replace(/\s+/g, ' ');
   }
 
   function checkAnswer(source: HTMLElement, chosen?: string, pairResult?: { left: string; right: string; correct: boolean }) {
@@ -461,8 +465,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     const responseTimeMs = Math.max(100, nowMs - questionShownAtRef.current);
     const activeTimeMs = Math.max(100, responseTimeMs - audioDurationMsRef.current);
 
-    const accepted = [currentQ.correctAnswer, ...(currentQ.acceptedAnswers || [])].map(normalize);
-    const ok = pairResult?.correct ?? accepted.includes(normalize(answerToCheck));
+    const acceptedExact = [currentQ.correctAnswer, ...(currentQ.acceptedAnswers || [])].map((v) => v.trim());
+    const acceptedInput = [currentQ.correctAnswer, ...(currentQ.acceptedAnswers || [])].map(normalizeInput);
+    const ok =
+      pairResult?.correct ??
+      (currentQ.type === 'choice'
+        ? acceptedExact.includes(answerToCheck.trim())
+        : acceptedInput.includes(normalizeInput(answerToCheck)));
     const errorTag = !ok ? currentQ.distractorErrorTags?.[answerToCheck] || null : null;
     const optionIdx =
       currentQ.type === 'choice' && currentQ.options ? currentQ.options.indexOf(answerToCheck) : null;
@@ -973,12 +982,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
               <button
                 type="button"
-                onClick={() =>
-                  speak(
-                    currentQ.speechText || currentQ.prompt,
-                    currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN'
-                  )
-                }
+                onClick={() => {
+                  const payload = getPromptSpeechPayload(currentQ, lesson.subject);
+                  speak(payload.text, payload.lang);
+                }}
                 className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   speakingMode === 'normal'
                     ? 'bg-sky-500 border-sky-600 text-white'
@@ -991,13 +998,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
               <button
                 type="button"
-                onClick={() =>
-                  speak(
-                    currentQ.speechText || currentQ.prompt,
-                    currentQ.speechText ? currentQ.speechLang || 'en-US' : 'vi-VN',
-                    0.66
-                  )
-                }
+                onClick={() => {
+                  const payload = getPromptSpeechPayload(currentQ, lesson.subject);
+                  speak(payload.text, payload.lang, 0.66);
+                }}
                 className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                   speakingMode === 'slow'
                     ? 'bg-emerald-500 border-emerald-600 text-white'
@@ -1046,6 +1050,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 {autoRead ? '🔊 Tự đọc' : '🔇 Tắt đọc'}
               </button>
             </div>
+
+            {currentQ.visual && (
+              <div className="py-3.5 px-5 rounded-2xl bg-amber-50/75 border-2 border-amber-200 text-center text-3xl sm:text-5xl font-black tracking-wide text-slate-800 shadow-2xs">
+                {currentQ.visual}
+              </div>
+            )}
 
             {/* Speaking Practice Feedback */}
             {spokenResult && (
@@ -1117,12 +1127,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 font-black text-sm flex items-center gap-2 animate-pop">
                 <span>🏅</span>
                 <span>Thưởng Sao Dũng Cảm: Con đã tự sửa sai thành công!</span>
-              </div>
-            )}
-
-            {currentQ.visual && (
-              <div className="py-4 px-5 rounded-2xl bg-[#FAF8F5] border border-slate-200/70 text-center text-2xl sm:text-3xl font-bold tracking-wide text-slate-800">
-                {currentQ.visual}
               </div>
             )}
           </div>

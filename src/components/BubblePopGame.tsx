@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Heart, RotateCcw, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
-import { Grade, SubjectId } from '../types';
+import { Grade, Question, SubjectId } from '../types';
 import { allLessons } from '../data/curriculum';
 import { generateDynamicMathQuestions } from '../data/mathGenerator';
+import { generateV2StageQuestions } from '../data/v2/generator';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
 
 import { isTrainStage } from '../utils/stageGame';
 import { persistPlayDraft, readPlayDraft, useStageEvents } from '../utils/playSession';
 import { createClientEventId } from '../utils/attemptQueue';
-import { detectQuestionSpeechLang, speakText, stopSpeaking } from '../utils/speech';
+import { getPromptSpeechPayload, speakText, stopSpeaking } from '../utils/speech';
 import { buildStepByStepCoaching } from '../utils/tutorHelper';
 import { TrainSwitch } from './TrainSwitch';
 
@@ -29,10 +30,41 @@ interface BubblePopGameProps {
 
 interface RoundItem {
   prompt: string;
+  visual?: string;
   options: string[];
   correctAnswer: string;
   hint?: string;
   explanation?: string;
+  speechText?: string;
+  speechLang?: 'vi-VN' | 'en-US';
+}
+
+function isBubbleCompatible(q: Question): boolean {
+  if (q.type !== 'choice' || !Array.isArray(q.options) || q.options.length < 2) return false;
+  if (
+    q.clockVisual ||
+    q.interactiveTenFrame ||
+    q.interactiveFraction ||
+    q.balanceScale ||
+    q.numberLine ||
+    q.threeGroupVisual
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function toRoundItem(q: Question): RoundItem {
+  return {
+    prompt: q.prompt,
+    visual: q.visual,
+    options: q.options!,
+    correctAnswer: q.correctAnswer,
+    hint: q.hint,
+    explanation: q.explanation,
+    speechText: q.speechText,
+    speechLang: q.speechLang,
+  };
 }
 
 interface GameDraft {
@@ -120,32 +152,44 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   }, [score]);
 
   const rounds: RoundItem[] = useMemo(() => {
-    if (seed === 0 && draft.rounds?.length) return draft.rounds;
+    if (seed === 0 && draft.rounds?.length) {
+      // Backfill visual if a saved draft from an older session stripped q.visual
+      const lookup = new Map<string, string>();
+      for (const l of allLessons) {
+        if (l.grade === grade && l.subject === subject) {
+          for (const q of l.questions) {
+            if (q.visual) lookup.set(q.prompt, q.visual);
+          }
+        }
+      }
+      return draft.rounds.map((r) => (r.visual || !lookup.has(r.prompt) ? r : { ...r, visual: lookup.get(r.prompt) }));
+    }
     const mathQs = generateDynamicMathQuestions(grade, 8)
-      .filter((q) => q.type === 'choice' && q.options && q.options.length >= 2)
-      .map((q) => ({
-        prompt: q.prompt,
-        options: q.options!,
-        correctAnswer: q.correctAnswer,
-        hint: q.hint,
-        explanation: q.explanation,
-      }));
+      .filter(isBubbleCompatible)
+      .map(toRoundItem);
 
     const otherQs = allLessons
       .filter((l) => l.grade === grade && l.subject === subject)
       .flatMap((l) => l.questions)
-      .filter((q) => q.type === 'choice' && q.options && q.options.length >= 2)
-      .map((q) => ({
-        prompt: q.prompt,
-        options: q.options!,
-        correctAnswer: q.correctAnswer,
-        hint: q.hint,
-        explanation: q.explanation,
-      }));
+      .filter(isBubbleCompatible)
+      .map(toRoundItem);
 
-    const combined = subject === 'math' ? [...mathQs, ...otherQs] : otherQs;
-    return shuffle(combined).slice(0, 12);
-  }, [grade, subject, seed]);
+    const v2Qs =
+      (stageNumber ?? 2) >= 16
+        ? generateV2StageQuestions(subject, grade, stageNumber ?? 17, 10)
+            .filter(isBubbleCompatible)
+            .map(toRoundItem)
+        : [];
+
+    const basePool = subject === 'math' ? [...v2Qs, ...mathQs, ...otherQs] : [...v2Qs, ...otherQs];
+    const seen = new Set<string>();
+    const deduped = basePool.filter((item) => {
+      if (seen.has(item.prompt)) return false;
+      seen.add(item.prompt);
+      return true;
+    });
+    return shuffle(deduped).slice(0, 12);
+  }, [grade, subject, stageNumber, seed]);
 
   const activeList = inRetryPhase ? retryRounds : rounds;
   const activeIdx = inRetryPhase ? retryIdx : roundIdx;
@@ -425,32 +469,31 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
                 </span>
               )}
             </div>
+            {currentRound.visual && (
+              <div className="py-2 px-4 rounded-xl bg-white border-2 border-amber-300 shadow-2xs inline-block mx-auto text-3xl sm:text-4xl font-black tracking-wide text-slate-800">
+                {currentRound.visual}
+              </div>
+            )}
             <h3 className="text-base sm:text-xl font-black text-slate-800 leading-snug">
               {currentRound.prompt}
             </h3>
             <div className="flex items-center justify-center gap-2 pt-0.5">
               <button
                 type="button"
-                onClick={() =>
-                  void speakText(
-                    currentRound.prompt,
-                    detectQuestionSpeechLang(currentRound.prompt, undefined, subject),
-                    0.95
-                  )
-                }
+                onClick={() => {
+                  const payload = getPromptSpeechPayload(currentRound, subject);
+                  void speakText(payload.text, payload.lang, 0.95);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 font-extrabold text-[11px] hover:bg-sky-100 cursor-pointer"
               >
                 <Volume2 className="w-3.5 h-3.5" /> Nghe đề
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  void speakText(
-                    currentRound.prompt,
-                    detectQuestionSpeechLang(currentRound.prompt, undefined, subject),
-                    0.7
-                  )
-                }
+                onClick={() => {
+                  const payload = getPromptSpeechPayload(currentRound, subject);
+                  void speakText(payload.text, payload.lang, 0.7);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-extrabold text-[11px] hover:bg-amber-100 cursor-pointer"
               >
                 🐢 Đọc chậm

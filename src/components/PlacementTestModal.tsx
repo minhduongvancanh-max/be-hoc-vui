@@ -26,7 +26,7 @@ import {
   ExamSubjectScope,
   ExamTermId,
 } from '../data/placementGenerator';
-import { detectQuestionSpeechLang, speakText, stopSpeaking } from '../utils/speech';
+import { getPromptSpeechPayload, speakText, stopSpeaking } from '../utils/speech';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
 
@@ -155,10 +155,9 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
 
   function speakCurrentQuestion(rate: number) {
     if (!currentQ) return;
-    const text = currentQ.speechText || currentQ.prompt;
-    const lang = detectQuestionSpeechLang(text, currentQ.speechLang, currentQ.subject);
+    const payload = getPromptSpeechPayload(currentQ, currentQ.subject);
     setIsSpeaking(true);
-    void speakText(text, lang, rate, {
+    void speakText(payload.text, payload.lang, rate, {
       onStart: () => setIsSpeaking(true),
       onEnd: () => setIsSpeaking(false),
     });
@@ -758,6 +757,11 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
                     >
                       <p className="font-black text-slate-800">
                         {isOk ? '✅' : '❌'} Câu {qIdx + 1} ({SUBJECTS[q.subject].shortName}): {q.prompt}
+                        {q.visual && (
+                          <span className="inline-block ml-1.5 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-base align-middle">
+                            {q.visual}
+                          </span>
+                        )}
                       </p>
                       <p className="font-bold text-slate-600">
                         Bé chọn:{' '}

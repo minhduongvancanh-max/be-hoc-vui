@@ -259,15 +259,15 @@ const ANTONYM_PAIRS: Record<Grade, PairItem[]> = {
   5: [
     { a: 'vị tha', b: 'ích kỷ', explain: 'Vị tha là sống vì người khác, trái nghĩa với ích kỷ.' },
     { a: 'khách quan', b: 'chủ quan', explain: 'Nhìn nhận khách quan dựa trên sự thật, trái với chủ quan.' },
-    { a: 'bền bỉ', b: 'chóng chán', explain: 'Bền bỉ theo đuổi lâu dài trái nghĩa với chóng chán.' },
+    { a: 'dứt khoát', b: 'do dự', explain: 'Hành động dứt khoát quyết đoán trái nghĩa với do dự, chần chừ.' },
     { a: 'công bằng', b: 'thiên vị', explain: 'Công bằng đối xử bình đẳng, trái với thiên vị.' },
-    { a: 'sắc bén', b: 'mờ nhạt', explain: 'Lập luận sắc bén rõ ràng trái nghĩa với mờ nhạt.' },
+    { a: 'nổi bật', b: 'mờ nhạt', explain: 'Hình ảnh nổi bật rõ nét trái nghĩa với mờ nhạt.' },
     { a: 'phồn thịnh', b: 'suy thoái', explain: 'Đất nước phồn thịnh giàu mạnh trái nghĩa với suy thoái.' },
     { a: 'hòa nhã', b: 'cục cằn', explain: 'Thái độ hòa nhã lịch sự trái nghĩa với cục cằn.' },
     { a: 'minh bạch', b: 'mập mờ', explain: 'Minh bạch rõ ràng trái nghĩa với mập mờ.' },
     { a: 'chủ động', b: 'bị động', explain: 'Chủ động học tập trái nghĩa với bị động chờ nhắc.' },
     { a: 'cố định', b: 'linh hoạt', explain: 'Cố định giữ nguyên một kiểu, trái với linh hoạt thay đổi.' },
-    { a: 'thịnh vượng', b: 'khó khăn', explain: 'Thịnh vượng chỉ sự phát triển mạnh mẽ, trái với khó khăn.' },
+    { a: 'thuận lợi', b: 'khó khăn', explain: 'Điều kiện thuận lợi dễ dàng trái nghĩa với khó khăn.' },
     { a: 'tích cực', b: 'tiêu cực', explain: 'Thái độ tích cực luôn hướng tới giải pháp, trái với tiêu cực.' },
   ],
 };
@@ -349,15 +349,15 @@ const WORD_CLASS_ITEMS: Record<Grade, WordClassItem[]> = {
     { word: 'thơm ngát', kind: 'Tính từ', context: 'Hương hoa bưởi thơm ngát cả góc sân.', explain: '"thơm ngát" là từ chỉ đặc điểm mùi hương.' },
   ],
   3: [
-    { word: 'thư viện', kind: 'Danh từ', context: 'Thư viện trường em có rất nhiều truyện hay.', explain: '"thư viện" là danh từ chỉ địa điểm.' },
-    { word: 'nhà khoa học', kind: 'Danh từ', context: 'Nhà khoa học ngày đêm nghiên cứu phát minh mới.', explain: '"nhà khoa học" là danh từ chỉ người.' },
-    { word: 'khám phá', kind: 'Động từ', context: 'Chúng em thích khám phá thế giới tự nhiên.', explain: '"khám phá" là động từ chỉ hoạt động tìm hiểu.' },
-    { word: 'chăm sóc', kind: 'Động từ', context: 'Mẹ luôn chăm sóc gia đình chu đáo.', explain: '"chăm sóc" là động từ chỉ hoạt động.' },
-    { word: 'lấp lánh', kind: 'Tính từ', context: 'Những giọt sương lấp lánh dưới nắng sớm.', explain: '"lấp lánh" là tính từ tả đặc điểm ánh sáng.' },
-    { word: 'kiên nhẫn', kind: 'Tính từ', context: 'Anh ấy rất kiên nhẫn khi giải bài toán khó.', explain: '"kiên nhẫn" là tính từ chỉ phẩm chất.' },
-    { word: 'lễ hội', kind: 'Danh từ', context: 'Mùa xuân quê em có nhiều lễ hội vui tươi.', explain: '"lễ hội" là danh từ chỉ sự kiện.' },
-    { word: 'sáng tác', kind: 'Động từ', context: 'Bạn Minh thích sáng tác những bài thơ ngắn.', explain: '"sáng tác" là động từ chỉ hoạt động tạo ra tác phẩm.' },
-    { word: 'trong vắt', kind: 'Tính từ', context: 'Nước hồ mùa thu trong vắt nhìn thấy đáy.', explain: '"trong vắt" là tính từ chỉ đặc điểm của nước.' },
+    { word: 'thư viện', kind: 'Danh từ', context: 'Thư viện trường em có rất nhiều truyện hay.', explain: '"thư viện" là từ chỉ sự vật (chỉ địa điểm).' },
+    { word: 'nhà khoa học', kind: 'Danh từ', context: 'Nhà khoa học ngày đêm nghiên cứu phát minh mới.', explain: '"nhà khoa học" là từ chỉ sự vật (chỉ người).' },
+    { word: 'khám phá', kind: 'Động từ', context: 'Chúng em thích khám phá thế giới tự nhiên.', explain: '"khám phá" là từ chỉ hoạt động tìm hiểu.' },
+    { word: 'chăm sóc', kind: 'Động từ', context: 'Mẹ luôn chăm sóc gia đình chu đáo.', explain: '"chăm sóc" là từ chỉ hoạt động.' },
+    { word: 'lấp lánh', kind: 'Tính từ', context: 'Những giọt sương lấp lánh dưới nắng sớm.', explain: '"lấp lánh" là từ chỉ đặc điểm ánh sáng.' },
+    { word: 'kiên nhẫn', kind: 'Tính từ', context: 'Anh ấy rất kiên nhẫn khi giải bài toán khó.', explain: '"kiên nhẫn" là từ chỉ đặc điểm, phẩm chất.' },
+    { word: 'lễ hội', kind: 'Danh từ', context: 'Mùa xuân quê em có nhiều lễ hội vui tươi.', explain: '"lễ hội" là từ chỉ sự vật (sự kiện).' },
+    { word: 'sáng tác', kind: 'Động từ', context: 'Bạn Minh thích sáng tác những bài thơ ngắn.', explain: '"sáng tác" là từ chỉ hoạt động tạo ra tác phẩm.' },
+    { word: 'trong vắt', kind: 'Tính từ', context: 'Nước hồ mùa thu trong vắt nhìn thấy đáy.', explain: '"trong vắt" là từ chỉ đặc điểm của nước.' },
   ],
   4: [
     { word: 'niềm tin', kind: 'Danh từ', context: 'Niềm tin giúp chúng ta vượt qua thử thách.', explain: '"niềm tin" là danh từ chỉ khái niệm trừu tượng.' },
@@ -498,7 +498,8 @@ function buildGradePool(grade: Grade): Question[] {
   const seenPrompts = new Set<string>();
 
   const pushUnique = (q: Omit<Question, 'id'>) => {
-    const key = q.prompt.trim();
+    const optSig = Array.isArray(q.options) ? [...q.options].sort().join('|') : '';
+    const key = `${q.prompt.trim()}||${optSig}`;
     if (seenPrompts.has(key)) return;
     seenPrompts.add(key);
     pool.push({ ...q, id: `vnv2-g${grade}-${pool.length + 1}` });
@@ -664,14 +665,32 @@ function buildGradePool(grade: Grade): Question[] {
     }
   });
 
-  // 4. Từ loại (Danh từ / Động từ / Tính từ)
+  // 4. Từ loại (Lớp 1–3 theo SGK GDPT 2018: Từ chỉ sự vật / hoạt động / đặc điểm; Lớp 4–5: Danh từ / Động từ / Tính từ)
+  const formatKindLabel = (kind: WordClassItem['kind']): string => {
+    if (grade >= 4) return kind;
+    if (kind === 'Danh từ') return 'Từ chỉ sự vật';
+    if (kind === 'Động từ') return 'Từ chỉ hoạt động';
+    return 'Từ chỉ đặc điểm';
+  };
+  const allKindOptions =
+    grade >= 4
+      ? (['Danh từ', 'Động từ', 'Tính từ'] as const)
+      : (['Từ chỉ sự vật', 'Từ chỉ hoạt động', 'Từ chỉ đặc điểm'] as const);
+
   wordClasses.forEach((item, idx) => {
+    const kindLabel = formatKindLabel(item.kind);
     pushUnique({
       type: 'choice',
-      prompt: `Trong câu "${item.context}", từ "${item.word}" thuộc từ loại nào?`,
-      options: rng.shuffle(['Danh từ', 'Động từ', 'Tính từ']),
-      correctAnswer: item.kind,
-      hint: 'Danh từ chỉ sự vật; Động từ chỉ hoạt động; Tính từ chỉ đặc điểm, tính chất.',
+      prompt:
+        grade >= 4
+          ? `Trong câu "${item.context}", từ "${item.word}" thuộc từ loại nào?`
+          : `Trong câu "${item.context}", từ "${item.word}" thuộc nhóm từ nào?`,
+      options: rng.shuffle([...allKindOptions]),
+      correctAnswer: kindLabel,
+      hint:
+        grade >= 4
+          ? 'Danh từ chỉ sự vật; Động từ chỉ hoạt động; Tính từ chỉ đặc điểm, tính chất.'
+          : 'Từ chỉ sự vật gọi tên người/vật; Từ chỉ hoạt động nêu việc làm; Từ chỉ đặc điểm tả màu sắc, tính chất.',
       explanation: item.explain,
       speechLang: 'vi-VN',
     });
@@ -687,10 +706,15 @@ function buildGradePool(grade: Grade): Question[] {
       if (opts.length === 4) {
         pushUnique({
           type: 'choice',
-          prompt: `Trong 4 từ "${opts.join(', ')}", từ nào là ${item.kind}?`,
+          prompt: `Trong 4 từ "${opts.join(', ')}", từ nào là ${kindLabel.toLowerCase()}?`,
           options: rng.shuffle(opts),
           correctAnswer: item.word,
-          hint: item.kind === 'Danh từ' ? 'Tìm từ chỉ người, vật, hiện tượng.' : item.kind === 'Động từ' ? 'Tìm từ chỉ hoạt động, trạng thái.' : 'Tìm từ chỉ đặc điểm, tính chất.',
+          hint:
+            item.kind === 'Danh từ'
+              ? 'Tìm từ chỉ người, vật, hiện tượng.'
+              : item.kind === 'Động từ'
+              ? 'Tìm từ chỉ hoạt động, trạng thái.'
+              : 'Tìm từ chỉ đặc điểm, tính chất.',
           explanation: item.explain,
           speechLang: 'vi-VN',
         });
@@ -884,7 +908,13 @@ function buildGradePool(grade: Grade): Question[] {
     }
   });
 
-  // Bổ sung câu nhận diện cặp từ trái nghĩa / đồng nghĩa trong 4 cặp
+  // Bổ sung câu nhận diện cặp từ trái nghĩa / đồng nghĩa trong 4 cặp (tự nhiên, không kèm mã nội bộ)
+  const antonymGroupPrompts = [
+    'Cặp từ nào dưới đây là cặp từ TRÁI NGHĨA?',
+    'Em hãy chọn cặp từ có nghĩa TRÁI NGƯỢC nhau:',
+    'Trong các cặp từ sau, đâu là cặp từ TRÁI NGHĨA?',
+    'Giúp Bim tìm đúng cặp từ TRÁI NGHĨA dưới đây nhé:',
+  ];
   for (let i = 0; i < antonyms.length; i++) {
     const target = antonyms[i];
     const pairStr = `${target.a} – ${target.b}`;
@@ -895,7 +925,7 @@ function buildGradePool(grade: Grade): Question[] {
     if (opts.length === 4) {
       pushUnique({
         type: 'choice',
-        prompt: `Trong các cặp từ sau (bộ số ${i + 1}), cặp nào là cặp từ TRÁI NGHĨA?`,
+        prompt: antonymGroupPrompts[i % antonymGroupPrompts.length],
         options: rng.shuffle(opts),
         correctAnswer: pairStr,
         hint: 'Cặp từ trái nghĩa gồm hai từ có ý nghĩa ngược nhau hoàn toàn.',
@@ -905,6 +935,12 @@ function buildGradePool(grade: Grade): Question[] {
     }
   }
 
+  const synonymGroupPrompts = [
+    'Cặp từ nào dưới đây là cặp từ ĐỒNG NGHĨA (cùng nghĩa)?',
+    'Em hãy chọn cặp từ có nghĩa GIỐNG hoặc GẦN GIỐNG nhau:',
+    'Trong các cặp từ sau, đâu là cặp từ ĐỒNG NGHĨA?',
+    'Giúp Bim tìm đúng cặp từ ĐỒNG NGHĨA dưới đây nhé:',
+  ];
   for (let i = 0; i < synonyms.length; i++) {
     const target = synonyms[i];
     const pairStr = `${target.a} – ${target.b}`;
@@ -915,7 +951,7 @@ function buildGradePool(grade: Grade): Question[] {
     if (opts.length === 4) {
       pushUnique({
         type: 'choice',
-        prompt: `Trong các cặp từ sau (bộ số ${i + 1}), cặp nào là cặp từ ĐỒNG NGHĨA?`,
+        prompt: synonymGroupPrompts[i % synonymGroupPrompts.length],
         options: rng.shuffle(opts),
         correctAnswer: pairStr,
         hint: 'Cặp từ đồng nghĩa gồm hai từ có ý nghĩa giống hoặc gần giống nhau.',

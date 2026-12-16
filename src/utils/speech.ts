@@ -17,6 +17,7 @@ export interface SpeechSequenceItem {
 }
 
 const VI_DIACRITIC_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+const EXPLICIT_LISTENING_PROMPT_RE = /(^nghe\b|nghe và|listen\b)/i;
 
 /**
  * Smart language detector for quiz questions:
@@ -33,6 +34,53 @@ export function detectQuestionSpeechLang(
   if (speechLang) return speechLang;
   if (subject === 'english') return 'en-US';
   return 'vi-VN';
+}
+
+/**
+ * Selects the safe text + voice language to speak when reading a question prompt aloud ("Nghe đề" / Auto-read).
+ * Prevents speaking `speechText` when `speechText` is actually the target pronunciation / secret answer
+ * (e.g. prompt: "Con vật này trong Tiếng Anh gọi là gì?", speechText: "Cat", correctAnswer: "Cat").
+ */
+export function getPromptSpeechPayload(
+  question: {
+    prompt: string;
+    speechText?: string;
+    speechLang?: 'vi-VN' | 'en-US';
+    correctAnswer?: string;
+  },
+  subject?: string
+): { text: string; lang: 'vi-VN' | 'en-US' } {
+  const prompt = (question.prompt || '').trim();
+  const st = (question.speechText || '').trim();
+  const ans = (question.correctAnswer || '').trim().toLowerCase();
+
+  let useSpeechText = false;
+  if (st) {
+    if (VI_DIACRITIC_RE.test(st) && VI_DIACRITIC_RE.test(prompt)) {
+      useSpeechText = true;
+    } else if (EXPLICIT_LISTENING_PROMPT_RE.test(prompt)) {
+      useSpeechText = true;
+    } else {
+      const cleanSt = st.toLowerCase().replace(/[.,!?'"()]/g, '').trim();
+      const cleanAns = ans.replace(/[.,!?'"()]/g, '').trim();
+      const fillsBlank =
+        (prompt.includes('___') || prompt.includes('...')) &&
+        !st.includes('___') &&
+        !st.includes('...');
+      const escapedAns = cleanAns.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const leaksAnswer =
+        fillsBlank ||
+        (cleanAns.length > 0 &&
+          (cleanSt === cleanAns ||
+            (cleanAns.length >= 2 && new RegExp(`\\b${escapedAns}\\b`, 'i').test(cleanSt))) &&
+          !prompt.toLowerCase().includes(cleanAns));
+      useSpeechText = !leaksAnswer && !VI_DIACRITIC_RE.test(prompt);
+    }
+  }
+
+  const text = useSpeechText ? st : prompt;
+  const lang = detectQuestionSpeechLang(text, useSpeechText ? question.speechLang : undefined, subject);
+  return { text, lang };
 }
 
 export function unlockSpeechAudio() {
@@ -168,10 +216,16 @@ export function normalizeSpeechText(
 
   if (!clean) return '';
   if (lang.startsWith('en')) {
-    return clean.replace(/_{2,}/g, ' blank ').replace(/\s+/g, ' ').trim();
+    return clean
+      .replace(/_{2,}/g, ' blank ')
+      .replace(/\b([a-zA-Z]+)_([a-zA-Z]+)\b/g, '$1 blank $2')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   let out = clean;
+  // Masked single missing letter in English spelling words like "c_t" -> "c ô trống t"
+  out = out.replace(/\b([a-zA-Z]+)_([a-zA-Z]+)\b/g, '$1, ô trống, $2');
 
   // 1. Join space-separated thousands so "32 000" is read as "ba mươi hai nghìn" instead of "ba mươi hai, không không không"
   out = out.replace(/\b(\d{1,3})\s+(\d{3})(?:\s+(\d{3}))?\b/g, (_m, a, b, c) =>

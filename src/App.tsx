@@ -128,6 +128,8 @@ export function App() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         clearToken();
+        clearTransientSessionDrafts();
+        restoredProfile.current = null;
         setUser(null);
       } else {
         setSessionError(true);
@@ -242,8 +244,28 @@ export function App() {
     setShowBubbleGame(!draft.lesson);
   }, [user?.activeProfileId, journey, booting]);
 
+  function clearTransientSessionDrafts() {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && (k.startsWith('bhv.') || k.startsWith('bhv-'))) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   async function handleAuthSuccess(loggedUser: UserProfile, pickedGrade?: Grade) {
+    clearTransientSessionDrafts();
+    restoredProfile.current = loggedUser.activeProfileId;
     saveProfileId(loggedUser.activeProfileId);
+    setActiveLesson(null);
+    setShowBubbleGame(false);
+    setActiveFeature(null);
     setUser(loggedUser);
     setSelectedGrade(pickedGrade ?? loggedUser.grade);
     await loadSession(loggedUser.activeProfileId, pickedGrade);
@@ -271,6 +293,8 @@ export function App() {
           // ignore
         }
         clearToken();
+        clearTransientSessionDrafts();
+        restoredProfile.current = null;
         setUser(null);
         setProgress([]);
         setActiveLesson(null);

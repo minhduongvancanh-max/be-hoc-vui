@@ -354,7 +354,7 @@ function buildGradePool(grade: Grade): Question[] {
         correctAnswer: item.en,
         hint: `Từ thuộc chủ đề "${item.topic}", bắt đầu bằng chữ "${item.en[0].toUpperCase()}".`,
         explanation: `"${item.vi}" trong tiếng Anh là "${item.en}".`,
-        speechLang: 'en-US',
+        speechLang: 'vi-VN',
       });
     }
 
@@ -391,7 +391,7 @@ function buildGradePool(grade: Grade): Question[] {
           correctAnswer: masked.missing,
           hint: `Đánh vần lại từ tiếng Anh chỉ "${item.vi}".`,
           explanation: `Điền chữ "${masked.missing}" ta được từ đúng "${item.en}" (${item.vi}).`,
-          speechLang: 'en-US',
+          speechLang: 'vi-VN',
         });
       }
     }
@@ -484,7 +484,7 @@ function buildGradePool(grade: Grade): Question[] {
         correctAnswer: item.en,
         hint: `Từ thuộc chủ đề "${item.topic}".`,
         explanation: `"${item.vi}" trong tiếng Anh là "${item.en}".`,
-        speechLang: 'en-US',
+        speechLang: 'vi-VN',
       });
     }
 
@@ -600,7 +600,7 @@ function buildGradePool(grade: Grade): Question[] {
           correctAnswer: item.en,
           hint: `Đọc kỹ từng chữ cái của từ chỉ "${item.vi}".`,
           explanation: `Cách viết đúng là "${item.en}" (${item.vi}).`,
-          speechLang: 'en-US',
+          speechLang: 'vi-VN',
         });
       }
     }

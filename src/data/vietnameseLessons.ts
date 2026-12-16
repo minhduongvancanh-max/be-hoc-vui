@@ -188,7 +188,7 @@ export const vietnameseLessons: Lesson[] = [
       {
         id: 'v1a1-1',
         type: 'choice',
-        prompt: 'Câu đố: "Cây gì có quả chín đỏ, bên trong có nhiều hạt đen, ăn rất ngọt mát mùa hè?"',
+        prompt: 'Câu đố: "Quả gì vỏ xanh ruột đỏ, bên trong có nhiều hạt đen, ăn rất ngọt mát mùa hè?"',
         options: ['Quả dưa hấu', 'Quả chanh', 'Quả khế', 'Quả ổi'],
         correctAnswer: 'Quả dưa hấu',
         hint: 'Ruột đỏ, vỏ xanh, nhiều hạt đen!',
@@ -666,7 +666,7 @@ export const vietnameseLessons: Lesson[] = [
       {
         id: 'v3a1-3',
         type: 'choice',
-        prompt: 'Đặt câu hỏi cho bộ phận in đậm trong câu: "Mùa xuân, **cây cối đâm chồi nảy lộc**."',
+        prompt: 'Đặt câu hỏi cho bộ phận đặt trong ngoặc vuông ở câu: "Mùa xuân, [cây cối đâm chồi nảy lộc]."',
         options: ['Mùa xuân, cây cối làm gì?', 'Cây cối đâm chồi nảy lộc khi nào?', 'Cái gì đâm chồi nảy lộc?', 'Mùa xuân ở đâu?'],
         correctAnswer: 'Mùa xuân, cây cối làm gì?',
         hint: '"đâm chồi nảy lộc" là hoạt động của cây cối.',
@@ -897,7 +897,7 @@ export const vietnameseLessons: Lesson[] = [
       {
         id: 'v4a1-3',
         type: 'choice',
-        prompt: 'Trong câu "Mặt biển xanh thẳm, sóng vỗ rì rào như lời ru của mẹ", tác giả kết hợp những biện pháp nào?',
+        prompt: 'Trong câu "Ông mặt trời hiền từ rải nắng vàng óng như mật xuống cánh đồng", tác giả đã kết hợp những biện pháp nghệ thuật nào?',
         options: [
           'So sánh và nhân hóa',
           'Chỉ có câu hỏi tu từ',
@@ -905,8 +905,8 @@ export const vietnameseLessons: Lesson[] = [
           'Liệt kê',
         ],
         correctAnswer: 'So sánh và nhân hóa',
-        hint: 'Sóng vỗ "như lời ru" (so sánh), mang tình cảm dịu dàng như mẹ (nhân hóa).',
-        explanation: 'Câu văn kết hợp so sánh ("như lời ru của mẹ") và gợi nét nhân hóa đầy trìu mến.',
+        hint: 'Mặt trời được gọi là "Ông", có tính cách "hiền từ" (nhân hóa) và nắng "vàng óng như mật" (so sánh).',
+        explanation: 'Câu văn kết hợp nhân hóa ("Ông mặt trời hiền từ") và so sánh ("nắng vàng óng như mật").',
         speechLang: 'vi-VN',
       },
       {
@@ -1111,7 +1111,7 @@ export const vietnameseLessons: Lesson[] = [
       {
         id: 'v5a1-2',
         type: 'choice',
-        prompt: 'Hai câu thơ: "Tre giữ làng, giữ nước, giữ mái nhà tranh, giữ đồng lúa chín" sử dụng biện pháp nghệ thuật nổi bật nào?',
+        prompt: 'Câu văn: "Tre giữ làng, giữ nước, giữ mái nhà tranh, giữ đồng lúa chín." (Thép Mới) sử dụng biện pháp nghệ thuật nổi bật nào?',
         options: ['Điệp từ và liệt kê', 'So sánh', 'Câu hỏi tu từ', 'Chơi chữ'],
         correctAnswer: 'Điệp từ và liệt kê',
         hint: 'Từ "giữ" được lặp lại 4 lần liên tiếp.',
