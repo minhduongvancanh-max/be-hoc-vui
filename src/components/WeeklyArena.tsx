@@ -315,7 +315,7 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
             <p className="text-2xl">🏆</p>
             <p className="text-sm font-black text-slate-700">Chưa có chiến binh nào ghi danh tuần này!</p>
             <p className="text-xs font-bold text-slate-500">
-              Bé {childName} hãy là người đầu tiên giữ vị trí Hạng 1 Lớp {grade} nhé!
+              {/^bé\b/i.test(childName.trim()) ? childName.trim() : `Bé ${childName.trim()}`} hãy là người đầu tiên giữ vị trí Hạng 1 Lớp {grade} nhé!
             </p>
           </div>
         ) : (

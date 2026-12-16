@@ -331,12 +331,12 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
               {/* Typing input */}
               <div className="space-y-2.5">
                 <textarea
-                  rows={2}
+                  rows={3}
                   disabled={dictChecked}
                   value={typedText}
                   onChange={(e) => setTypedText(e.target.value)}
-                  placeholder="Gõ câu chính tả bé vừa nghe vào đây (hoặc bấm các thẻ từ bên dưới)..."
-                  className="w-full p-4 rounded-2xl border-2 border-slate-200 focus:border-amber-400 focus:outline-none text-lg font-extrabold text-slate-800 bg-slate-50 focus:bg-white resize-none"
+                  placeholder="Gõ câu chính tả hoặc bấm thẻ từ bên dưới..."
+                  className="w-full p-3.5 rounded-2xl border-2 border-slate-200 focus:border-amber-400 focus:outline-none text-base sm:text-lg font-extrabold text-slate-800 bg-slate-50 focus:bg-white resize-none"
                 />
 
                 {/* Tap-to-build word helper (super friendly for Grades 1-2 on mobile/iPad) */}
