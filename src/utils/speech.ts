@@ -1,10 +1,38 @@
 // Reliable natural TTS player (uses Microsoft Neural /api/tts MP3 first, falls back to Vietnamese browser voice)
 let currentAudio: HTMLAudioElement | null = null;
 let currentOnEnd: (() => void) | null = null;
+let speechSessionId = 0;
 
 export interface SpeakOptions {
   onStart?: () => void;
   onEnd?: () => void;
+  voice?: 'female' | 'male';
+}
+
+export interface SpeechSequenceItem {
+  text: string;
+  lang: 'vi-VN' | 'en-US';
+  rate?: number;
+  voice?: 'female' | 'male';
+}
+
+const VI_DIACRITIC_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+
+/**
+ * Smart language detector for quiz questions:
+ * - Honors explicit speechLang when speechText is provided.
+ * - If the spoken text contains Vietnamese diacritics, always read with Vietnamese Neural voice.
+ * - Otherwise uses 'en-US' for English subject questions and 'vi-VN' by default.
+ */
+export function detectQuestionSpeechLang(
+  text: string,
+  speechLang?: 'vi-VN' | 'en-US',
+  subject?: string
+): 'vi-VN' | 'en-US' {
+  if (VI_DIACRITIC_RE.test(text || '')) return 'vi-VN';
+  if (speechLang) return speechLang;
+  if (subject === 'english') return 'en-US';
+  return 'vi-VN';
 }
 
 export function unlockSpeechAudio() {
@@ -29,7 +57,11 @@ export function unlockSpeechAudio() {
 }
 
 export function stopSpeaking() {
+  speechSessionId += 1;
   if (currentAudio) {
+    currentAudio.onended = null;
+    currentAudio.onerror = null;
+    currentAudio.onplay = null;
     currentAudio.pause();
     currentAudio.currentTime = 0;
     currentAudio = null;
@@ -247,13 +279,16 @@ export async function speakText(
   if (!normalized) return;
 
   stopSpeaking();
+  const session = speechSessionId;
 
   const shortLang = lang.startsWith('en') ? 'en' : 'vi';
   const isSlow = rate < 0.8;
+  const voiceParam = options?.voice === 'male' ? '&voice=male' : '';
   const chunks = splitChunks(normalized, 360);
   currentOnEnd = options?.onEnd || null;
 
   const playChunk = (index: number) => {
+    if (session !== speechSessionId) return;
     if (index >= chunks.length) {
       currentAudio = null;
       const cb = currentOnEnd;
@@ -261,7 +296,7 @@ export async function speakText(
       cb?.();
       return;
     }
-    const url = `/api/tts?lang=${shortLang}&slow=${isSlow ? '1' : '0'}&v=3&q=${encodeURIComponent(
+    const url = `/api/tts?lang=${shortLang}&slow=${isSlow ? '1' : '0'}${voiceParam}&v=3&q=${encodeURIComponent(
       chunks[index]
     )}`;
     const audio = new Audio(url);
@@ -270,24 +305,26 @@ export async function speakText(
     currentAudio = audio;
 
     if (index === 0) {
-      audio.onplay = () => options?.onStart?.();
+      audio.onplay = () => {
+        if (session === speechSessionId) options?.onStart?.();
+      };
     }
 
     audio.onended = () => {
-      if (currentAudio === audio) {
+      if (session === speechSessionId && currentAudio === audio) {
         playChunk(index + 1);
       }
     };
 
     audio.onerror = () => {
-      if (currentAudio === audio) {
+      if (session === speechSessionId && currentAudio === audio) {
         currentAudio = null;
         fallbackBrowserSpeak(chunks.slice(index).join(' '), lang, rate, options);
       }
     };
 
     audio.play().catch(() => {
-      if (currentAudio === audio) {
+      if (session === speechSessionId && currentAudio === audio) {
         currentAudio = null;
         fallbackBrowserSpeak(chunks.slice(index).join(' '), lang, rate, options);
       }
@@ -295,4 +332,91 @@ export async function speakText(
   };
 
   playChunk(0);
+}
+
+/**
+ * Play a sequence of spoken lines (e.g. 2-speaker English dialogue or paragraph-by-paragraph story)
+ * with per-line voice switching and active-index callbacks. Cancelled cleanly by stopSpeaking().
+ */
+export function speakSequence(
+  items: SpeechSequenceItem[],
+  callbacks?: {
+    onItemStart?: (index: number) => void;
+    onEnd?: () => void;
+  }
+): void {
+  stopSpeaking();
+  if (!items.length) {
+    callbacks?.onEnd?.();
+    return;
+  }
+
+  const session = speechSessionId;
+  currentOnEnd = callbacks?.onEnd || null;
+
+  const playItem = (idx: number) => {
+    if (session !== speechSessionId) return;
+    if (idx >= items.length) {
+      currentAudio = null;
+      const cb = currentOnEnd;
+      currentOnEnd = null;
+      cb?.();
+      return;
+    }
+
+    const item = items[idx];
+    const normalized = normalizeSpeechText(item.text, item.lang);
+    if (!normalized) {
+      playItem(idx + 1);
+      return;
+    }
+
+    callbacks?.onItemStart?.(idx);
+    const shortLang = item.lang.startsWith('en') ? 'en' : 'vi';
+    const rate = item.rate ?? 0.94;
+    const isSlow = rate < 0.8;
+    const voiceParam = item.voice === 'male' ? '&voice=male' : '';
+    const chunks = splitChunks(normalized, 360);
+
+    const playSubChunk = (cIdx: number) => {
+      if (session !== speechSessionId) return;
+      if (cIdx >= chunks.length) {
+        // Gentle 220ms pause between dialogue speakers / story paragraphs
+        window.setTimeout(() => {
+          if (session === speechSessionId) playItem(idx + 1);
+        }, 220);
+        return;
+      }
+
+      const url = `/api/tts?lang=${shortLang}&slow=${isSlow ? '1' : '0'}${voiceParam}&v=3&q=${encodeURIComponent(
+        chunks[cIdx]
+      )}`;
+      const audio = new Audio(url);
+      audio.playbackRate = 1.0;
+      currentAudio = audio;
+
+      audio.onended = () => {
+        if (session === speechSessionId && currentAudio === audio) {
+          playSubChunk(cIdx + 1);
+        }
+      };
+
+      const handleFallback = () => {
+        if (session !== speechSessionId || currentAudio !== audio) return;
+        currentAudio = null;
+        fallbackBrowserSpeak(chunks.slice(cIdx).join(' '), item.lang, rate, {
+          onEnd: () => {
+            if (session === speechSessionId) playItem(idx + 1);
+          },
+        });
+      };
+
+      audio.onerror = handleFallback;
+      audio.play().catch(handleFallback);
+    };
+
+    playSubChunk(0);
+  };
+
+  playItem(0);
 }

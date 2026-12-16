@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Crown,
+  Flame,
   Medal,
   RotateCcw,
   Sparkles,
+  Square,
   Swords,
   Trophy,
   Volume2,
@@ -16,7 +20,7 @@ import { Grade, SubjectId, UserProfile } from '../types';
 import { SUBJECTS } from '../data/subjectMeta';
 import { loadGrade } from '../data/browserCurriculum';
 import { buildWeeklyArenaTest, DiagnosticQuestion } from '../data/placementGenerator';
-import { speakText, stopSpeaking } from '../utils/speech';
+import { detectQuestionSpeechLang, speakText, stopSpeaking } from '../utils/speech';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
 
@@ -108,9 +112,16 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
   // Running quiz state
   const [idx, setIdx] = useState(0);
   const [selected, setSelected] = useState('');
-  const [answers, setAnswers] = useState<Record<string, { correct: boolean; subject: SubjectId }>>({});
+  const [answers, setAnswers] = useState<
+    Record<string, { chosen: string; correct: boolean; subject: SubjectId }>
+  >({});
+  const [combo, setCombo] = useState(0);
+  const [maxCombo, setMaxCombo] = useState(0);
   const [remainingSec, setRemainingSec] = useState(ARENA_TIME_LIMIT_SECONDS);
   const [submitting, setSubmitting] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [showReview, setShowReview] = useState(false);
 
   // Result state
   const [lastResult, setLastResult] = useState<{
@@ -123,6 +134,11 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
 
   const startedAtRef = useRef<number>(Date.now());
   const submittedRef = useRef<boolean>(false);
+
+  function haltAudio() {
+    stopSpeaking();
+    setIsSpeaking(false);
+  }
 
   useEffect(() => {
     return () => stopSpeaking();
@@ -185,21 +201,38 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
 
   function startArena() {
     if (questions.length === 0) return;
-    stopSpeaking();
+    haltAudio();
     submittedRef.current = false;
     startedAtRef.current = Date.now();
     setIdx(0);
     setSelected('');
     setAnswers({});
+    setCombo(0);
+    setMaxCombo(0);
+    setConfirmExit(false);
+    setShowReview(false);
     setRemainingSec(ARENA_TIME_LIMIT_SECONDS);
     setLastResult(null);
     setStage('running');
   }
 
-  async function finishArena(finalAnswers: Record<string, { correct: boolean; subject: SubjectId }>) {
+  function speakCurrentQuestion(rate: number) {
+    if (!currentQ) return;
+    const text = currentQ.speechText || currentQ.prompt;
+    const lang = detectQuestionSpeechLang(text, currentQ.speechLang, currentQ.subject);
+    setIsSpeaking(true);
+    void speakText(text, lang, rate, {
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+    });
+  }
+
+  async function finishArena(
+    finalAnswers: Record<string, { chosen: string; correct: boolean; subject: SubjectId }>
+  ) {
     if (submittedRef.current) return;
     submittedRef.current = true;
-    stopSpeaking();
+    haltAudio();
 
     const totalQuestions = Math.max(1, questions.length);
     const score = Object.values(finalAnswers).filter((a) => a.correct).length;
@@ -226,9 +259,12 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
         medal: res.medal,
         starDelta: res.starDelta,
       });
-      // Update local myBest mirror
       setMyBest((prev) => {
-        if (!prev || score > prev.bestScore || (score === prev.bestScore && durationSeconds < prev.bestDurationSeconds)) {
+        if (
+          !prev ||
+          score > prev.bestScore ||
+          (score === prev.bestScore && durationSeconds < prev.bestDurationSeconds)
+        ) {
           return {
             bestScore: score,
             totalQuestions,
@@ -259,18 +295,28 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
   function handleChoose(opt: string) {
     if (!currentQ || selected || submitting) return;
     setSelected(opt);
-    const isRight = opt.trim().toLowerCase() === currentQ.correctAnswer.trim().toLowerCase();
-    if (isRight) playCorrectSound();
-    else playWrongSound();
+    setConfirmExit(false);
+    const isRight = opt.trim() === currentQ.correctAnswer.trim();
+    if (isRight) {
+      playCorrectSound();
+      setCombo((c) => {
+        const next = c + 1;
+        setMaxCombo((m) => Math.max(m, next));
+        return next;
+      });
+    } else {
+      playWrongSound();
+      setCombo(0);
+    }
 
     const nextAnswers = {
       ...answers,
-      [currentQ.id]: { correct: isRight, subject: currentQ.subject },
+      [currentQ.id]: { chosen: opt, correct: isRight, subject: currentQ.subject },
     };
     setAnswers(nextAnswers);
 
     window.setTimeout(() => {
-      stopSpeaking();
+      haltAudio();
       if (idx + 1 < questions.length) {
         setIdx((i) => i + 1);
         setSelected('');
@@ -294,6 +340,7 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
   }, [questions, answers]);
 
   const correctSoFar = Object.values(answers).filter((a) => a.correct).length;
+  const friendlyChildName = /^bé(\s|$)/i.test(childName.trim()) ? childName.trim() : `Bé ${childName.trim()}`;
 
   function renderLeaderboardCard() {
     return (
@@ -315,7 +362,7 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
             <p className="text-2xl">🏆</p>
             <p className="text-sm font-black text-slate-700">Chưa có chiến binh nào ghi danh tuần này!</p>
             <p className="text-xs font-bold text-slate-500">
-              {/^bé\b/i.test(childName.trim()) ? childName.trim() : `Bé ${childName.trim()}`} hãy là người đầu tiên giữ vị trí Hạng 1 Lớp {grade} nhé!
+              {friendlyChildName} hãy là người đầu tiên giữ vị trí Hạng 1 Lớp {grade} nhé!
             </p>
           </div>
         ) : (
@@ -375,10 +422,16 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
         <button
           type="button"
           onClick={() => {
-            stopSpeaking();
             if (stage === 'running') {
+              if (Object.keys(answers).length > 0 && !confirmExit) {
+                setConfirmExit(true);
+                return;
+              }
+              haltAudio();
+              setConfirmExit(false);
               setStage('lobby');
             } else {
+              haltAudio();
               onExit();
             }
           }}
@@ -389,7 +442,12 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
         </button>
 
         {stage === 'running' ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {combo >= 2 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-100 border border-orange-300 text-orange-800 text-xs font-black animate-pop">
+                <Flame className="w-3.5 h-3.5 fill-orange-500 text-orange-600" /> Combo ×{combo}
+              </span>
+            )}
             <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black">
               ✅ {correctSoFar}/{questions.length}
             </span>
@@ -411,6 +469,35 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
           </span>
         )}
       </div>
+
+      {/* Inline Exit Guard mid-quiz */}
+      {stage === 'running' && confirmExit && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-pop">
+          <p className="text-xs sm:text-sm font-black text-amber-950">
+            ⚠️ Đang thi dở (câu {idx + 1}/{questions.length}) — nếu thoát bây giờ lượt thi này sẽ không được lưu!
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmExit(false)}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500 text-white font-black text-xs cursor-pointer"
+            >
+              Thi tiếp
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                haltAudio();
+                setConfirmExit(false);
+                setStage('lobby');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-700 font-black text-xs cursor-pointer"
+            >
+              Thoát về sảnh
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* LOBBY SCREEN */}
       {stage === 'lobby' && (
@@ -517,7 +604,11 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
               className="w-full mc-btn mc-btn-emerald py-3.5 px-6 text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Swords className="w-5 h-5" />
-              {loading ? 'Đang mở đề tuần…' : myBest ? 'Thi lại để phá kỷ lục (10 câu · 8 phút)' : 'Vào Đấu Trường Ngay (10 câu · 8 phút)'}
+              {loading
+                ? 'Đang mở đề tuần…'
+                : myBest
+                ? 'Thi lại để phá kỷ lục (10 câu · 8 phút)'
+                : 'Vào Đấu Trường Ngay (10 câu · 8 phút)'}
             </button>
           </div>
 
@@ -551,30 +642,27 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() =>
-                  speakText(
-                    currentQ.speechText || currentQ.prompt,
-                    currentQ.speechLang || (currentQ.subject === 'english' ? 'en-US' : 'vi-VN'),
-                    0.96
-                  )
-                }
+                onClick={() => speakCurrentQuestion(0.96)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 font-extrabold text-xs hover:bg-sky-100 cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" /> Nghe đề
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  speakText(
-                    currentQ.speechText || currentQ.prompt,
-                    currentQ.speechLang || (currentQ.subject === 'english' ? 'en-US' : 'vi-VN'),
-                    0.72
-                  )
-                }
+                onClick={() => speakCurrentQuestion(0.72)}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-extrabold text-xs hover:bg-amber-100 cursor-pointer"
               >
                 🐢 Đọc chậm
               </button>
+              {isSpeaking && (
+                <button
+                  type="button"
+                  onClick={haltAudio}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-700 font-black text-xs cursor-pointer"
+                >
+                  <Square className="w-3 h-3 fill-rose-600" /> Dừng
+                </button>
+              )}
             </div>
 
             {currentQ.visual && (
@@ -588,12 +676,12 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
             </h3>
           </div>
 
-          {/* Options */}
+          {/* Options with A/B/C/D badges */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {(currentQ.options || []).map((opt) => {
+            {(currentQ.options || []).map((opt, oIdx) => {
+              const letter = String.fromCharCode(65 + oIdx);
               const isPicked = selected === opt;
-              const isCorrect =
-                opt.trim().toLowerCase() === currentQ.correctAnswer.trim().toLowerCase();
+              const isCorrect = opt.trim() === currentQ.correctAnswer.trim();
               let cls = 'bg-slate-50 border-slate-200 text-slate-800 hover:border-amber-400 hover:bg-amber-50/40';
               if (selected) {
                 if (isCorrect) cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 ring-2 ring-emerald-200';
@@ -606,9 +694,12 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
                   type="button"
                   disabled={Boolean(selected) || submitting}
                   onClick={() => handleChoose(opt)}
-                  className={`p-4 rounded-2xl border-2 text-left font-extrabold text-sm sm:text-base transition-all cursor-pointer ${cls}`}
+                  className={`p-4 rounded-2xl border-2 text-left font-extrabold text-sm sm:text-base flex items-center gap-3 transition-all cursor-pointer ${cls}`}
                 >
-                  {opt}
+                  <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 font-black text-sm flex items-center justify-center shrink-0">
+                    {letter}
+                  </span>
+                  <span>{opt}</span>
                 </button>
               );
             })}
@@ -632,10 +723,15 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
               <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
                 {lastResult.score} / {lastResult.totalQuestions} câu đúng!
               </h2>
-              <p className="text-xs sm:text-sm font-bold text-slate-500">
-                Thời gian hoàn thành: ⏱️ {formatTime(lastResult.durationSeconds)}
+              <p className="text-xs sm:text-sm font-bold text-slate-500 flex items-center justify-center gap-2 flex-wrap">
+                <span>⏱️ {formatTime(lastResult.durationSeconds)}</span>
+                {maxCombo >= 2 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-black">
+                    🔥 Chuỗi đúng: {maxCombo} câu
+                  </span>
+                )}
                 {lastResult.starDelta > 0 && (
-                  <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black">
                     <Sparkles className="w-3 h-3" /> +{lastResult.starDelta} ⭐ vào ví!
                   </span>
                 )}
@@ -655,6 +751,52 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
                   </div>
                 );
               })}
+            </div>
+
+            {/* Collapsible 10-Question Review & Explanations */}
+            <div className="rounded-2xl border-2 border-slate-200 bg-slate-50 overflow-hidden text-left">
+              <button
+                type="button"
+                onClick={() => setShowReview((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-black text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <span>📋 Xem lại {questions.length} câu thi &amp; giải thích</span>
+                {showReview ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+              {showReview && (
+                <div className="p-3 sm:p-4 pt-0 space-y-2.5 max-h-96 overflow-y-auto">
+                  {questions.map((q, qIdx) => {
+                    const ans = answers[q.id];
+                    const isOk = Boolean(ans?.correct);
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-3 rounded-xl border text-xs sm:text-sm space-y-1 ${
+                          isOk ? 'bg-emerald-50/70 border-emerald-200' : 'bg-rose-50/80 border-rose-200'
+                        }`}
+                      >
+                        <p className="font-black text-slate-800">
+                          {isOk ? '✅' : '❌'} Câu {qIdx + 1} ({SUBJECTS[q.subject].shortName}): {q.prompt}
+                        </p>
+                        <p className="font-bold text-slate-600">
+                          Bé chọn:{' '}
+                          <strong className={isOk ? 'text-emerald-700' : 'text-rose-700'}>
+                            {ans?.chosen || '(hết giờ)'}
+                          </strong>
+                          {!isOk && (
+                            <>
+                              {' · '}Đáp án đúng: <strong className="text-emerald-700">{q.correctAnswer}</strong>
+                            </>
+                          )}
+                        </p>
+                        {q.explanation && (
+                          <p className="text-xs font-semibold text-slate-600">💡 {q.explanation}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Actions */}

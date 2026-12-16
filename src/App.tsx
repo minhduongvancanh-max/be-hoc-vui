@@ -615,6 +615,7 @@ export function App() {
               <PlacementTestModal
                 initialGrade={selectedGrade}
                 childName={user.childName}
+                progressMap={progressMap}
                 onExit={() => setActiveFeature(null)}
                 onJumpToSubject={(g, subj) => {
                   setSelectedGrade(g);
@@ -625,7 +626,7 @@ export function App() {
                 onOpenCertificate={(title, subtitle, g) => openCertificate(title, subtitle, '🎯 KIỂM TRA ĐẦU VÀO', g)}
                 onFinishSave={async ({ grade, score, totalQuestions, durationSeconds }) => {
                   await handleFeatureReward({
-                    lessonId: `dynamic-placement-g${grade}-${Date.now()}`,
+                    lessonId: `studio-placement-g${grade}`,
                     lessonTitle: `Kiểm tra đầu vào 3 môn · Lớp ${grade}`,
                     subject: 'math',
                     grade,
@@ -641,10 +642,12 @@ export function App() {
               <DictationStoryStudio
                 initialGrade={selectedGrade}
                 initialMode={activeFeature}
+                progressMap={progressMap}
                 onExit={() => setActiveFeature(null)}
+                onOpenCertificate={openCertificate}
                 onRewardStars={async (payload) => {
                   await handleFeatureReward({
-                    lessonId: `dynamic-${payload.lessonId}-${Date.now()}`,
+                    lessonId: payload.lessonId,
                     lessonTitle: payload.lessonTitle,
                     subject: payload.subject,
                     grade: payload.grade,

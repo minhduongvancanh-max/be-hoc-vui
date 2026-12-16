@@ -13,6 +13,124 @@ export interface CertificateModalProps {
   onClose: () => void;
 }
 
+type CertThemeId = 'classic' | 'diamond' | 'space';
+
+interface CertPalette {
+  id: CertThemeId;
+  label: string;
+  bgStops: [string, string, string];
+  gridStroke: string;
+  outerBorder: string;
+  innerBorder: string;
+  fineBorder: string;
+  starColor: string;
+  subStarColor: string;
+  bannerBg: string;
+  bannerText: string;
+  headingColor: string;
+  subHeadingColor: string;
+  nameColor: string;
+  pillBg: string;
+  pillBorder: string;
+  pillText: string;
+  boxBg: string;
+  boxBorder: string;
+  titleColor: string;
+  subtitleColor: string;
+  footerMuted: string;
+  footerSig: string;
+  sealBg: string;
+  sealBorder: string;
+  sealText: string;
+}
+
+const CERT_THEMES: CertPalette[] = [
+  {
+    id: 'classic',
+    label: '🌿 Cổ điển',
+    bgStops: ['#fffef7', '#fef7df', '#f8e6b5'],
+    gridStroke: 'rgba(180, 128, 36, 0.06)',
+    outerBorder: '#15803d',
+    innerBorder: '#d97706',
+    fineBorder: 'rgba(217, 119, 6, 0.45)',
+    starColor: '#f59e0b',
+    subStarColor: '#fbbf24',
+    bannerBg: '#15803d',
+    bannerText: '#fef9c3',
+    headingColor: '#b91c1c',
+    subHeadingColor: '#78350f',
+    nameColor: '#0f172a',
+    pillBg: '#fef3c7',
+    pillBorder: '#f59e0b',
+    pillText: '#92400e',
+    boxBg: 'rgba(255, 255, 255, 0.82)',
+    boxBorder: '#fcd34d',
+    titleColor: '#047857',
+    subtitleColor: '#334155',
+    footerMuted: '#64748b',
+    footerSig: '#0f172a',
+    sealBg: '#f59e0b',
+    sealBorder: '#78350f',
+    sealText: '#451a03',
+  },
+  {
+    id: 'diamond',
+    label: '💎 Kim Cương',
+    bgStops: ['#ffffff', '#eff6ff', '#dbeafe'],
+    gridStroke: 'rgba(37, 99, 235, 0.06)',
+    outerBorder: '#1d4ed8',
+    innerBorder: '#0284c7',
+    fineBorder: 'rgba(56, 189, 248, 0.55)',
+    starColor: '#0ea5e9',
+    subStarColor: '#38bdf8',
+    bannerBg: '#1e3a8a',
+    bannerText: '#e0f2fe',
+    headingColor: '#1d4ed8',
+    subHeadingColor: '#1e40af',
+    nameColor: '#0f172a',
+    pillBg: '#e0f2fe',
+    pillBorder: '#0284c7',
+    pillText: '#0c4a6e',
+    boxBg: 'rgba(255, 255, 255, 0.88)',
+    boxBorder: '#7dd3fc',
+    titleColor: '#0369a1',
+    subtitleColor: '#334155',
+    footerMuted: '#475569',
+    footerSig: '#0f172a',
+    sealBg: '#38bdf8',
+    sealBorder: '#0c4a6e',
+    sealText: '#082f49',
+  },
+  {
+    id: 'space',
+    label: '🚀 Vũ Trụ',
+    bgStops: ['#1e1b4b', '#172554', '#0f172a'],
+    gridStroke: 'rgba(148, 163, 184, 0.08)',
+    outerBorder: '#f59e0b',
+    innerBorder: '#38bdf8',
+    fineBorder: 'rgba(250, 204, 21, 0.45)',
+    starColor: '#fde047',
+    subStarColor: '#38bdf8',
+    bannerBg: '#f59e0b',
+    bannerText: '#451a03',
+    headingColor: '#fde047',
+    subHeadingColor: '#bae6fd',
+    nameColor: '#ffffff',
+    pillBg: 'rgba(30, 58, 138, 0.85)',
+    pillBorder: '#facc15',
+    pillText: '#fef08a',
+    boxBg: 'rgba(15, 23, 42, 0.72)',
+    boxBorder: '#38bdf8',
+    titleColor: '#4ade80',
+    subtitleColor: '#e2e8f0',
+    footerMuted: '#94a3b8',
+    footerSig: '#f8fafc',
+    sealBg: '#fde047',
+    sealBorder: '#b45309',
+    sealText: '#451a03',
+  },
+];
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -96,8 +214,11 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
   onClose,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [themeId, setThemeId] = useState<CertThemeId>('classic');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string>('');
+
+  const palette = CERT_THEMES.find((t) => t.id === themeId) || CERT_THEMES[0];
 
   useEffect(() => {
     if (!open) return;
@@ -115,17 +236,17 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // 1. Warm ivory parchment gradient background
+      // 1. Background gradient
       const bgGrad = ctx.createRadialGradient(W / 2, H / 2 - 40, 80, W / 2, H / 2, 720);
-      bgGrad.addColorStop(0, '#fffef7');
-      bgGrad.addColorStop(0.65, '#fef7df');
-      bgGrad.addColorStop(1, '#f8e6b5');
+      bgGrad.addColorStop(0, palette.bgStops[0]);
+      bgGrad.addColorStop(0.65, palette.bgStops[1]);
+      bgGrad.addColorStop(1, palette.bgStops[2]);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle watermark grid pattern
+      // Subtle watermark grid or twinkling cosmos dots
       ctx.save();
-      ctx.strokeStyle = 'rgba(180, 128, 36, 0.06)';
+      ctx.strokeStyle = palette.gridStroke;
       ctx.lineWidth = 1;
       for (let x = 40; x < W; x += 40) {
         ctx.beginPath();
@@ -139,25 +260,37 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
         ctx.lineTo(W, y);
         ctx.stroke();
       }
+      if (palette.id === 'space') {
+        const starSpots = [
+          [140, 150, 3], [220, 290, 2], [170, 620, 2.5], [1040, 170, 3],
+          [980, 310, 2], [1060, 580, 2.5], [310, 120, 2], [890, 130, 2.5],
+        ];
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.65)';
+        starSpots.forEach(([sx, sy, sr]) => {
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
       ctx.restore();
 
-      // 2. Outer emerald border + inner gold decorative double frame
+      // 2. Ornate double frame
       drawRoundedRect(ctx, 26, 26, W - 52, H - 52, 24);
       ctx.lineWidth = 12;
-      ctx.strokeStyle = '#15803d';
+      ctx.strokeStyle = palette.outerBorder;
       ctx.stroke();
 
       drawRoundedRect(ctx, 44, 44, W - 88, H - 88, 16);
       ctx.lineWidth = 5;
-      ctx.strokeStyle = '#d97706';
+      ctx.strokeStyle = palette.innerBorder;
       ctx.stroke();
 
       drawRoundedRect(ctx, 56, 56, W - 112, H - 112, 10);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(217, 119, 6, 0.45)';
+      ctx.strokeStyle = palette.fineBorder;
       ctx.stroke();
 
-      // Corner gold voxel medallions
+      // Corner stars
       const corners = [
         [72, 72],
         [W - 72, 72],
@@ -165,15 +298,15 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
         [W - 72, H - 72],
       ];
       corners.forEach(([cx, cy]) => {
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = palette.starColor;
         drawStarShape(ctx, cx, cy, 5, 16, 7);
       });
 
       // 3. Top Header Pill Banner
       drawRoundedRect(ctx, W / 2 - 310, 74, 620, 42, 21);
-      ctx.fillStyle = '#15803d';
+      ctx.fillStyle = palette.bannerBg;
       ctx.fill();
-      ctx.fillStyle = '#fef9c3';
+      ctx.fillStyle = palette.bannerText;
       ctx.font = '800 18px "Nunito", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -187,7 +320,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
       ctx.fillStyle = '#38bdf8';
       ctx.fill();
       ctx.lineWidth = 6;
-      ctx.strokeStyle = '#f59e0b';
+      ctx.strokeStyle = palette.starColor;
       ctx.stroke();
       ctx.clip();
       if (avatarImg) {
@@ -200,25 +333,25 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
       ctx.restore();
 
       // Flanking stars around emblem
-      ctx.fillStyle = '#f59e0b';
+      ctx.fillStyle = palette.starColor;
       drawStarShape(ctx, W / 2 - 86, emblemY, 5, 15, 7);
       drawStarShape(ctx, W / 2 + 86, emblemY, 5, 15, 7);
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = palette.subStarColor;
       drawStarShape(ctx, W / 2 - 122, emblemY + 6, 5, 10, 4.5);
       drawStarShape(ctx, W / 2 + 122, emblemY + 6, 5, 10, 4.5);
 
       // 5. Main GIẤY KHEN Heading
       ctx.save();
-      ctx.shadowColor = 'rgba(180, 83, 9, 0.22)';
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = palette.id === 'space' ? 'rgba(250, 204, 21, 0.35)' : 'rgba(180, 83, 9, 0.22)';
+      ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 4;
-      ctx.fillStyle = '#b91c1c';
+      ctx.fillStyle = palette.headingColor;
       ctx.font = '900 66px "Nunito", "Segoe UI", sans-serif';
       ctx.fillText('GIẤY KHEN', W / 2, 282);
       ctx.restore();
 
       // Sub-line
-      ctx.fillStyle = '#78350f';
+      ctx.fillStyle = palette.subHeadingColor;
       ctx.font = '800 22px "Nunito", "Segoe UI", sans-serif';
       ctx.fillText('TRÂN TRỌNG KHEN TẶNG EM', W / 2, 342);
 
@@ -230,42 +363,42 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
         nameSize -= 2;
         ctx.font = `900 ${nameSize}px "Nunito", "Segoe UI", sans-serif`;
       }
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = palette.nameColor;
       ctx.fillText(displayName, W / 2, 412);
 
       // Decorative underline under child name
       const lineW = Math.min(540, Math.max(260, ctx.measureText(displayName).width + 48));
       const gradLine = ctx.createLinearGradient(W / 2 - lineW / 2, 0, W / 2 + lineW / 2, 0);
-      gradLine.addColorStop(0, 'rgba(217, 119, 6, 0.1)');
-      gradLine.addColorStop(0.5, '#d97706');
-      gradLine.addColorStop(1, 'rgba(217, 119, 6, 0.1)');
+      gradLine.addColorStop(0, 'rgba(217, 119, 6, 0.08)');
+      gradLine.addColorStop(0.5, palette.starColor);
+      gradLine.addColorStop(1, 'rgba(217, 119, 6, 0.08)');
       ctx.fillStyle = gradLine;
       ctx.fillRect(W / 2 - lineW / 2, 446, lineW, 4);
 
       // Grade & Stars Pill
       drawRoundedRect(ctx, W / 2 - 235, 466, 470, 42, 21);
-      ctx.fillStyle = '#fef3c7';
+      ctx.fillStyle = palette.pillBg;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = '#f59e0b';
+      ctx.strokeStyle = palette.pillBorder;
       ctx.stroke();
-      ctx.fillStyle = '#92400e';
+      ctx.fillStyle = palette.pillText;
       ctx.font = '800 21px "Nunito", "Segoe UI", sans-serif';
       ctx.fillText(`Học sinh Lớp ${grade}  ·  ⭐ ${totalStars} Sao tích lũy`, W / 2, 487);
 
       // 7. Achievement Box
       drawRoundedRect(ctx, 130, 532, W - 260, 146, 20);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.fillStyle = palette.boxBg;
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#fcd34d';
+      ctx.strokeStyle = palette.boxBorder;
       ctx.stroke();
 
-      ctx.fillStyle = '#047857';
+      ctx.fillStyle = palette.titleColor;
       ctx.font = '900 30px "Nunito", "Segoe UI", sans-serif';
       drawWrappedText(ctx, title, W / 2, 574, W - 320, 36, 1);
 
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = palette.subtitleColor;
       ctx.font = '700 22px "Nunito", "Segoe UI", sans-serif';
       drawWrappedText(ctx, subtitle, W / 2, 622, W - 340, 32, 2);
 
@@ -280,10 +413,10 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
       const [dd, mm, yyyy] = vnDate.split('/');
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = palette.footerMuted;
       ctx.font = '700 18px "Nunito", "Segoe UI", sans-serif';
       ctx.fillText(`Ngày ${dd} tháng ${mm} năm ${yyyy}`, 120, 725);
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = palette.footerSig;
       ctx.font = '900 22px "Nunito", "Segoe UI", sans-serif';
       ctx.fillText('🐉 Chú Rồng Bim · Bé Học Vui', 120, 758);
 
@@ -291,36 +424,47 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
       if (badgeText) {
         ctx.save();
         drawRoundedRect(ctx, W - 440, 704, 320, 44, 22);
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = palette.sealBg;
         ctx.fill();
         ctx.lineWidth = 3;
-        ctx.strokeStyle = '#78350f';
+        ctx.strokeStyle = palette.sealBorder;
         ctx.stroke();
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#451a03';
+        ctx.fillStyle = palette.sealText;
         ctx.font = '900 19px "Nunito", "Segoe UI", sans-serif';
         ctx.fillText(badgeText, W - 280, 726);
         ctx.restore();
       }
 
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#78716c';
+      ctx.fillStyle = palette.footerMuted;
       ctx.font = '700 16px "Nunito", "Segoe UI", sans-serif';
       ctx.fillText('be-hoc-vui-k78g.onrender.com', W - 120, 772);
 
       setPreviewUrl(canvas.toDataURL('image/png'));
     };
 
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => renderCertificate(img);
-    img.onerror = () => renderCertificate(null);
-    img.src = '/images/mc-bim-avatar.jpg';
+    const loadAvatar = new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = '/images/mc-bim-avatar.jpg';
+    });
+
+    const fontsReady =
+      typeof document !== 'undefined' && 'fonts' in document
+        ? document.fonts.ready.catch(() => {})
+        : Promise.resolve();
+
+    void Promise.all([loadAvatar, fontsReady]).then(([img]) => {
+      renderCertificate(img);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [open, childName, grade, totalStars, title, subtitle, badgeText]);
+  }, [open, childName, grade, totalStars, title, subtitle, badgeText, palette]);
 
   if (!open) return null;
 
@@ -356,7 +500,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
         if (canShareFile) {
           await navigator.share({
             title: `Giấy Khen Bé Học Vui — ${childName}`,
-            text: `🎉 Bé ${childName} (Lớp ${grade}) vừa đạt "${title}" trên Bé Học Vui!`,
+            text: `🎉 ${childName} (Lớp ${grade}) vừa đạt "${title}" trên Bé Học Vui!`,
             files: [file],
           });
           setStatusMsg('✅ Đã mở hộp thoại chia sẻ thành công!');
@@ -366,7 +510,6 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
     }
-    // Fallback: download PNG directly
     handleDownload();
   }
 
@@ -386,7 +529,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black text-slate-800">Giấy Khen Điện Tử của Bé</h3>
-              <p className="text-xs font-bold text-slate-500">Ảnh sắc nét 1200×850px · Tải về in hoặc khoe Zalo/Facebook</p>
+              <p className="text-xs font-bold text-slate-500">Ảnh sắc nét 1200×850px · Chọn mẫu đẹp rồi tải về khoe ngay</p>
             </div>
           </div>
           <button
@@ -397,6 +540,24 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* 3 Theme Selector Pills */}
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+          {CERT_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setThemeId(t.id)}
+              className={`py-2 px-1.5 sm:px-2.5 rounded-xl border-2 text-[11px] sm:text-xs font-black whitespace-nowrap cursor-pointer transition-all ${
+                themeId === t.id
+                  ? 'bg-amber-50 border-amber-500 text-amber-900 shadow-2xs'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-amber-300'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
         {/* Hidden Hi-Res Canvas */}
