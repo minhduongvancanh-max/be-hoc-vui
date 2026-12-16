@@ -187,14 +187,19 @@ export function buildQuickLearnExample(lesson: Lesson): QuickLearnExample {
 export function buildStepByStepCoaching(
   question: Question,
   userAnswer: string,
-  subject: SubjectId
+  subject: SubjectId,
+  selectedLeft?: string
 ): CoachingBreakdown {
   const trimmedUser = userAnswer.trim();
-  const correct = question.correctAnswer;
+  const pairs = question.type === 'match' ? question.pairs : undefined;
+  const correct = pairs?.map(pair => pair.left + ' → ' + pair.right).join(', ') || question.correctAnswer;
 
   let mistakeNote = '';
   if (question.type === 'match') {
-    mistakeNote = 'Con đã ghép nhầm quá 2 lần nên Bim chưa tính điểm câu này. Mình cần đọc kỹ từng cặp trước khi chạm nhé.';
+    const pair = pairs?.find(item => item.left === selectedLeft);
+    mistakeNote = pair
+      ? `Con ghép “${trimmedUser}”. Thẻ “${pair.left}” cần ghép với “${pair.right}”.`
+      : 'Hai thẻ con ghép chưa tạo thành cặp đúng. Mình cùng xem các cặp nhé.';
   } else if (trimmedUser) {
     const uNum = Number(trimmedUser.replace(',', '.'));
     const cNum = Number(correct.replace(',', '.'));

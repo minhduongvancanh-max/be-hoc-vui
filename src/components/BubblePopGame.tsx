@@ -9,6 +9,8 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { isTrainStage } from '../utils/stageGame';
 import { persistPlayDraft, readPlayDraft, useStageEvents } from '../utils/playSession';
 import { createClientEventId } from '../utils/attemptQueue';
+import { speakText, stopSpeaking } from '../utils/speech';
+import { buildStepByStepCoaching } from '../utils/tutorHelper';
 import { TrainSwitch } from './TrainSwitch';
 
 interface BubblePopGameProps {
@@ -44,7 +46,6 @@ interface GameDraft {
   timeLeft: number;
   poppedText: string | null;
   wrongOpt: string | null;
-  coachTip: string | null;
   inRetryPhase: boolean;
   retryRounds: RoundItem[];
   retryIdx: number;
@@ -96,7 +97,6 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   const [timeLeft, setTimeLeft] = useState(draft.timeLeft ?? 45);
   const [poppedText, setPoppedText] = useState<string | null>(draft.poppedText ?? null);
   const [wrongOpt, setWrongOpt] = useState<string | null>(draft.wrongOpt ?? null);
-  const [coachTip, setCoachTip] = useState<string | null>(draft.coachTip ?? null);
   const [inRetryPhase, setInRetryPhase] = useState(draft.inRetryPhase ?? false);
   const [retryRounds, setRetryRounds] = useState<RoundItem[]>(draft.retryRounds ?? []);
   const [retryIdx, setRetryIdx] = useState(draft.retryIdx ?? 0);
@@ -109,7 +109,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
 
   const finishedRef = useRef(false);
   const missedRound = useRef(draft.missedRound ?? false);
-  const lockedRound = useRef(Boolean(draft.poppedText));
+  const lockedRound = useRef(draft.poppedText != null || draft.wrongOpt != null);
   const missedItemsRef = useRef<RoundItem[]>(draft.missedItems ?? []);
   const advanceTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
@@ -151,12 +151,22 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   const activeIdx = inRetryPhase ? retryIdx : roundIdx;
   const currentRound = activeList[activeIdx];
 
+  const coachingPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wrongOpt !== null) coachingPanel.current?.focus();
+  }, [wrongOpt]);
+  const coaching = currentRound && wrongOpt !== null ? buildStepByStepCoaching({
+    ...currentRound, id: id + '-' + activeIdx, type: 'choice',
+    hint: currentRound.hint ?? '', explanation: currentRound.explanation ?? '',
+  }, wrongOpt, subject) : null;
+  useEffect(() => () => stopSpeaking(), []);
+
   const emitStageEvent = useStageEvents(profileId, id, sessionId, activeIdx, phase === 'done' || finishedRef.current, draftKey);
   useEffect(() => {
     persistPlayDraft(draftKey, phase === 'done' ? null : {
       sessionId, rounds,
       speedMode, roundIdx, score, combo, hearts,
-      timeLeft, poppedText, wrongOpt, coachTip, inRetryPhase,
+      timeLeft, poppedText, wrongOpt, inRetryPhase,
       retryRounds, retryIdx, retryFixedCount,
       startedAt: startedAtRef.current, missedRound: missedRound.current, missedItems: missedItemsRef.current,
     } satisfies GameDraft);
@@ -183,8 +193,9 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
   }
 
   useEffect(() => {
-    if (phase !== 'playing' || isRelaxedMode) return;
+    if (phase !== 'playing' || isRelaxedMode || wrongOpt !== null) return;
     const t = window.setInterval(() => {
+      if (lockedRound.current) return;
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(t);
@@ -195,48 +206,38 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(t);
-  }, [phase, isRelaxedMode]);
+  }, [phase, isRelaxedMode, wrongOpt]);
+
+  function advanceRound() {
+    if (finishedRef.current) return;
+    setWrongOpt(null);
+    setPoppedText(null);
+    if (activeIdx + 1 < activeList.length) {
+      missedRound.current = false;
+      lockedRound.current = false;
+      if (inRetryPhase) setRetryIdx(activeIdx + 1);
+      else setRoundIdx(activeIdx + 1);
+      return;
+    }
+    if (!inRetryPhase && missedItemsRef.current.length > 0) {
+      setRetryRounds(missedItemsRef.current.map((item) => ({
+        ...item, options: shuffle(item.options),
+      })));
+      setRetryIdx(0);
+      setInRetryPhase(true);
+      missedRound.current = false;
+      lockedRound.current = false;
+      return;
+    }
+    const elapsed = isRelaxedMode
+      ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
+      : 45 - timeLeft;
+    void finishGame(scoreRef.current, elapsed);
+  }
 
   useEffect(() => {
     if (poppedText === null || phase !== 'playing') return;
-    advanceTimer.current = window.setTimeout(() => {
-      setPoppedText(null);
-      if (!inRetryPhase) {
-        if (roundIdx + 1 >= rounds.length) {
-          if (missedItemsRef.current.length > 0) {
-            const reviewQueue = missedItemsRef.current.map((item) => ({
-              ...item,
-              options: shuffle(item.options),
-            }));
-            setRetryRounds(reviewQueue);
-            setRetryIdx(0);
-            setInRetryPhase(true);
-            missedRound.current = false;
-            lockedRound.current = false;
-          } else {
-            const elapsed = isRelaxedMode
-              ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
-              : 45 - timeLeft;
-            finishGame(scoreRef.current, elapsed);
-          }
-        } else {
-          missedRound.current = false;
-          lockedRound.current = false;
-          setRoundIdx((i) => i + 1);
-        }
-      } else {
-        if (retryIdx + 1 >= retryRounds.length) {
-          const elapsed = isRelaxedMode
-            ? Math.max(10, Math.round((Date.now() - startedAtRef.current) / 1000))
-            : 45 - timeLeft;
-          finishGame(scoreRef.current, elapsed);
-        } else {
-          missedRound.current = false;
-          lockedRound.current = false;
-          setRetryIdx((i) => i + 1);
-        }
-      }
-    }, 420);
+    advanceTimer.current = window.setTimeout(advanceRound, 420);
     return () => window.clearTimeout(advanceTimer.current);
   }, [poppedText, phase]);
 
@@ -246,7 +247,6 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
     if (opt === currentRound.correctAnswer) {
       playCorrectSound();
       lockedRound.current = true;
-      setCoachTip(null);
       setWrongOpt(null);
 
       let nextScore = scoreRef.current;
@@ -262,6 +262,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       setPoppedText(opt);
 
     } else {
+      lockedRound.current = true;
       if (!missedRound.current && !inRetryPhase) {
         if (!missedItemsRef.current.some((item) => item.prompt === currentRound.prompt)) {
           missedItemsRef.current = [...missedItemsRef.current, currentRound];
@@ -272,18 +273,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       playWrongSound();
       setCombo(0);
       setWrongOpt(opt);
-      const guidance =
-        currentRound.hint ||
-        currentRound.explanation ||
-        'Đọc kỹ đề bài và tính chậm lại từng bước rồi chọn đáp án đúng nhé!';
-      setCoachTip(`💡 Bim gợi ý: ${guidance}`);
-      if (!isRelaxedMode && !inRetryPhase) {
-        const nextHearts = hearts - 1;
-        setHearts(nextHearts);
-        if (nextHearts <= 0) {
-          finishGame(scoreRef.current, 45 - timeLeft);
-        }
-      }
+      if (!isRelaxedMode && !inRetryPhase) setHearts((remaining) => remaining - 1);
     }
   }
 
@@ -295,7 +285,6 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
     setRetryRounds([]);
     setRetryIdx(0);
     setRetryFixedCount(0);
-    setCoachTip(null);
     setEarnedStars(0);
     finishedRef.current = false;
     startedAtRef.current = Date.now();
@@ -439,10 +428,18 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
             <h3 className="text-base sm:text-xl font-black text-slate-800 leading-snug">
               {currentRound.prompt}
             </h3>
-            {coachTip && (
-              <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs sm:text-sm font-bold text-left animate-pop">
-                {coachTip}
-              </div>
+            {coaching && (
+              <section ref={coachingPanel} tabIndex={-1} aria-label="Bim giải thích" className="mt-2 p-3 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-sm text-left space-y-2">
+                <p><strong>Vì sao sai</strong><br />{coaching.mistakeNote}</p>
+                <div><strong>Gợi ý / Cách làm</strong>{coaching.steps.map((step, i) => <p key={i}>{step}</p>)}</div>
+                <p><strong>Đáp án đúng</strong><br />{currentRound.correctAnswer}</p>
+                <button type="button" className="p-2 font-bold" onClick={() => void speakText(coaching.spokenScript)}>🔊 Nghe Bim giảng</button>
+                <button type="button" className="w-full rounded-xl p-3 bg-sky-700 font-black text-white" onClick={() => {
+                  stopSpeaking();
+                  if (!isRelaxedMode && hearts <= 0) void finishGame(scoreRef.current, 45 - timeLeft);
+                  else advanceRound();
+                }}>Con hiểu rồi — Sang câu tiếp</button>
+              </section>
             )}
           </div>
 
@@ -459,6 +456,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
                 <button
                   key={`${roundIdx}-${opt}`}
                   type="button"
+                  disabled={lockedRound.current}
                   onClick={() => handleBubbleTap(opt)}
                   style={{ animationDelay: delay }}
                   className={`node-3d relative min-h-[108px] sm:min-h-[124px] p-4 rounded-[2rem] border-4 bg-gradient-to-b text-white font-black text-base sm:text-lg flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
@@ -484,9 +482,8 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
           <p className="relative z-10 text-center text-xs font-extrabold text-sky-900/75">
             {inRetryPhase
               ? 'Bim ôn lại câu con vừa nhầm để con chắc chắn hiểu bài nhé!'
-              : train ? (coachTip ? 'Xem gợi ý rồi thử chuyển ray nhé!' : 'Đến đúng ga ngay lần đầu để ghi điểm.')
-              : coachTip
-              ? 'Đọc gợi ý của Bim ở trên rồi chọn lại quả bóng đúng nhé (câu này 0 điểm nhưng giúp con nhớ bài)!'
+              : coaching ? ''
+              : train ? 'Đến đúng ga ngay lần đầu để ghi điểm.'
               : isRelaxedMode
               ? 'Chạm vào quả bóng mang đáp án đúng ngay lần đầu để ghi điểm!'
               : 'Chạm thật nhanh vào quả bóng mang đáp án đúng trước khi hết giờ!'}

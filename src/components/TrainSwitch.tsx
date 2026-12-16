@@ -23,7 +23,7 @@ export function TrainSwitch({options, station, stations, locked, onDepart}: Trai
         {track === opt ? '↪' : '─'} Ray {i+1} · {opt}
       </button>)}
     </div>
-    <button type="button" disabled={locked || track === null} onClick={() => {if (track !== null) { onDepart(track); setTrack(null); }}}
+    <button type="button" disabled={locked || track === null} onClick={() => {if (track !== null) { onDepart(track); }}}
       className="w-full rounded-xl p-3 bg-sky-700 disabled:opacity-50 font-black text-white">Cho tàu chạy</button>
   </div>;
 }
