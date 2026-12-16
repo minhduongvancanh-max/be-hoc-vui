@@ -237,7 +237,7 @@ export function SagaMap({
               className="mc-quick-chip mc-quick-sky"
             >
               <span>🎯</span>
-              <span>Test đầu vào</span>
+              <span>Test &amp; Thi HK</span>
             </button>
           )}
           {onOpenStudio && (
@@ -257,7 +257,7 @@ export function SagaMap({
               className="mc-quick-chip mc-quick-violet"
             >
               <span>🎧</span>
-              <span>Nghe Anh</span>
+              <span>Nghe &amp; Nói Anh</span>
             </button>
           )}
           {onOpenArena && (

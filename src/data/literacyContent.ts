@@ -1,7 +1,15 @@
 import { Grade } from '../types';
+import {
+  EXTRA_DIALOGUES_BY_GRADE,
+  EXTRA_DICTATION_BY_GRADE,
+  EXTRA_STORIES_BY_GRADE,
+} from './literacyExtended';
+
+export type Semester = 1 | 2;
 
 export interface DictationItem {
   id: string;
+  semester?: Semester;
   sentence: string;
   focusRule: string;
   hint: string;
@@ -12,6 +20,7 @@ export interface DictationItem {
 
 export interface ReadingStory {
   id: string;
+  semester?: Semester;
   title: string;
   image: string;
   paragraphs: string[];
@@ -33,6 +42,7 @@ export interface EnglishDialogueLine {
 
 export interface EnglishDialogue {
   id: string;
+  semester?: Semester;
   title: string;
   levelTag: string;
   lines: EnglishDialogueLine[];
@@ -44,7 +54,7 @@ export interface EnglishDialogue {
   }[];
 }
 
-export const DICTATION_BY_GRADE: Record<Grade, DictationItem[]> = {
+const BASE_DICTATION_BY_GRADE: Record<Grade, DictationItem[]> = {
   1: [
     {
       id: 'dict-1-1',
@@ -177,7 +187,7 @@ export const DICTATION_BY_GRADE: Record<Grade, DictationItem[]> = {
   ],
 };
 
-export const STORIES_BY_GRADE: Record<Grade, ReadingStory[]> = {
+const BASE_STORIES_BY_GRADE: Record<Grade, ReadingStory[]> = {
   1: [
     {
       id: 'story-1-1',
@@ -580,7 +590,7 @@ export const STORIES_BY_GRADE: Record<Grade, ReadingStory[]> = {
   ],
 };
 
-export const DIALOGUES_BY_GRADE: Record<Grade, EnglishDialogue[]> = {
+const BASE_DIALOGUES_BY_GRADE: Record<Grade, EnglishDialogue[]> = {
   1: [
     {
       id: 'en-dial-1-1',
@@ -898,3 +908,29 @@ export const DIALOGUES_BY_GRADE: Record<Grade, EnglishDialogue[]> = {
     },
   ],
 };
+
+const GRADES: Grade[] = [1, 2, 3, 4, 5];
+
+export const DICTATION_BY_GRADE: Record<Grade, DictationItem[]> = GRADES.reduce((acc, g) => {
+  acc[g] = [
+    ...BASE_DICTATION_BY_GRADE[g].map((item) => ({ ...item, semester: (item.semester ?? 1) as Semester })),
+    ...EXTRA_DICTATION_BY_GRADE[g],
+  ];
+  return acc;
+}, {} as Record<Grade, DictationItem[]>);
+
+export const STORIES_BY_GRADE: Record<Grade, ReadingStory[]> = GRADES.reduce((acc, g) => {
+  acc[g] = [
+    ...BASE_STORIES_BY_GRADE[g].map((item) => ({ ...item, semester: (item.semester ?? 1) as Semester })),
+    ...EXTRA_STORIES_BY_GRADE[g],
+  ];
+  return acc;
+}, {} as Record<Grade, ReadingStory[]>);
+
+export const DIALOGUES_BY_GRADE: Record<Grade, EnglishDialogue[]> = GRADES.reduce((acc, g) => {
+  acc[g] = [
+    ...BASE_DIALOGUES_BY_GRADE[g].map((item) => ({ ...item, semester: (item.semester ?? 1) as Semester })),
+    ...EXTRA_DIALOGUES_BY_GRADE[g],
+  ];
+  return acc;
+}, {} as Record<Grade, EnglishDialogue[]>);

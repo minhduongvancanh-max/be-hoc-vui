@@ -9,6 +9,7 @@ import {
   EyeOff,
   Headphones,
   Keyboard,
+  Mic,
   PenLine,
   Puzzle,
   RotateCcw,
@@ -17,9 +18,18 @@ import {
   Volume2,
 } from 'lucide-react';
 import { Grade, LessonProgress } from '../types';
-import { DICTATION_BY_GRADE, DIALOGUES_BY_GRADE, STORIES_BY_GRADE } from '../data/literacyContent';
+import {
+  DICTATION_BY_GRADE,
+  DIALOGUES_BY_GRADE,
+  Semester,
+  STORIES_BY_GRADE,
+} from '../data/literacyContent';
 import { seededShuffle } from '../data/placementGenerator';
 import { speakSequence, speakText, stopSpeaking } from '../utils/speech';
+import {
+  listenAndGradeEnglish,
+  PronunciationResult,
+} from '../utils/pronunciation';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
 
@@ -54,12 +64,6 @@ function normalizeDictWord(w: string): string {
     .toLowerCase();
 }
 
-/**
- * Punctuation-tolerant LCS alignment for Vietnamese dictation:
- * - Ignoring trailing punctuation (e.g. "." or ",") avoids unfair false negatives.
- * - LCS alignment ensures skipping 1 word in the middle only highlights that 1 missing word
- *   instead of shifting and turning the entire rest of the sentence red.
- */
 function alignDictationWords(expectedSentence: string, typedSentence: string): {
   words: DictDiffWord[];
   extraWords: string[];
@@ -87,7 +91,6 @@ function alignDictationWords(expectedSentence: string, typedSentence: string): {
     }
   }
 
-  // Backtrack LCS to collect matched pairs (expIdx -> actIdx)
   const matchedExpToAct = new Map<number, number>();
   const usedAct = new Set<number>();
   let i = 0;
@@ -105,7 +108,6 @@ function alignDictationWords(expectedSentence: string, typedSentence: string): {
     }
   }
 
-  // Assign unmatched actual words between matched anchors to unmatched expected slots
   const words: DictDiffWord[] = expectedRaw.map((exp, idx) => {
     const actIdx = matchedExpToAct.get(idx);
     if (actIdx !== undefined) {
@@ -115,10 +117,8 @@ function alignDictationWords(expectedSentence: string, typedSentence: string): {
   });
 
   const extraWords: string[] = [];
-  // Pair leftover actual words into nearby unmatched expected slots so typos show "ciến → kiến"
   for (let actIdx = 0; actIdx < n; actIdx++) {
     if (usedAct.has(actIdx)) continue;
-    // Find nearest unmatched expected slot around proportional position
     let bestSlot = -1;
     let bestDist = Infinity;
     for (let expIdx = 0; expIdx < m; expIdx++) {
@@ -150,20 +150,21 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
   onRewardStars,
 }) => {
   const [grade, setGrade] = useState<Grade>(initialGrade);
+  const [semester, setSemester] = useState<Semester>(1);
   const [mode, setMode] = useState<StudioMode>(initialMode);
   const [celebrate, setCelebrate] = useState(false);
   const topRef = useRef<HTMLDivElement | null>(null);
+  const stopMicRef = useRef<(() => void) | null>(null);
 
-  function scrollToStudioTop() {
-    window.requestAnimationFrame(() => {
-      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }
-
-  // Audio playback state (enables live highlight + Stop button)
+  // Audio playback state
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [activeStoryPara, setActiveStoryPara] = useState<number | null>(null);
   const [activeDialogueLine, setActiveDialogueLine] = useState<number | null>(null);
+
+  // English Shadowing Mic state (per line index)
+  const [recordingLineIdx, setRecordingLineIdx] = useState<number | null>(null);
+  const [linePronunciations, setLinePronunciations] = useState<Record<number, PronunciationResult>>({});
+  const [micError, setMicError] = useState<string>('');
 
   // Dictation states
   const [dictIdx, setDictIdx] = useState(0);
@@ -174,29 +175,41 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
   const [dictPassedIds, setDictPassedIds] = useState<Record<string, boolean>>({});
   const [dictSaved, setDictSaved] = useState(false);
 
-  // Story states (2 stories per grade!)
+  // Story states (3 stories per semester × 2 semesters = 6/grade!)
   const [storyIdx, setStoryIdx] = useState(0);
   const [storyAnswers, setStoryAnswers] = useState<Record<number, string>>({});
   const [storySaved, setStorySaved] = useState(false);
 
-  // English Listening states (2 dialogues per grade!)
+  // English Listening states (3 dialogues per semester × 2 semesters = 6/grade!)
   const [dialogueIdx, setDialogueIdx] = useState(0);
   const [showTranscript, setShowTranscript] = useState(false);
   const [listenAnswers, setListenAnswers] = useState<Record<number, string>>({});
   const [listenSaved, setListenSaved] = useState(false);
 
+  function scrollToStudioTop() {
+    window.requestAnimationFrame(() => {
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
   function haltAudio() {
     stopSpeaking();
+    stopMicRef.current?.();
+    stopMicRef.current = null;
+    setRecordingLineIdx(null);
     setIsSpeaking(false);
     setActiveStoryPara(null);
     setActiveDialogueLine(null);
   }
 
   useEffect(() => {
-    return () => stopSpeaking();
+    return () => {
+      stopSpeaking();
+      stopMicRef.current?.();
+    };
   }, []);
 
-  // Reset states when grade or mode changes
+  // Reset states when grade, semester, or mode changes
   useEffect(() => {
     haltAudio();
     setDictIdx(0);
@@ -213,22 +226,33 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
     setShowTranscript(false);
     setListenAnswers({});
     setListenSaved(false);
-  }, [grade, mode]);
+    setLinePronunciations({});
+    setMicError('');
+  }, [grade, semester, mode]);
 
-  const dictList = DICTATION_BY_GRADE[grade];
-  const currentDict = dictList[dictIdx];
+  const dictList = useMemo(
+    () => DICTATION_BY_GRADE[grade].filter((item) => (item.semester ?? 1) === semester),
+    [grade, semester]
+  );
+  const currentDict = dictList[dictIdx] || dictList[0];
   const allChips = useMemo(() => {
     if (!currentDict) return [];
     const combined = [...currentDict.wordChips, ...currentDict.distractorChips];
     return seededShuffle(combined, `chips-${currentDict.id}`);
   }, [currentDict]);
 
-  const stories = STORIES_BY_GRADE[grade];
+  const stories = useMemo(
+    () => STORIES_BY_GRADE[grade].filter((st) => (st.semester ?? 1) === semester),
+    [grade, semester]
+  );
   const story = stories[storyIdx] || stories[0];
-  const dialogues = DIALOGUES_BY_GRADE[grade];
+
+  const dialogues = useMemo(
+    () => DIALOGUES_BY_GRADE[grade].filter((d) => (d.semester ?? 1) === semester),
+    [grade, semester]
+  );
   const dialogue = dialogues[dialogueIdx] || dialogues[0];
 
-  // Deterministically shuffled options for every story & dialogue question (fixes all-answer-at-A bug!)
   const storyOptionSets = useMemo(
     () =>
       story.questions.map((q, qIdx) =>
@@ -257,6 +281,10 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
   }, [currentDict, typedText]);
 
   const dictScore = Object.values(dictPassedIds).filter(Boolean).length;
+  const dictLessonId = `studio-dictation-g${grade}-hk${semester}`;
+  const dictDoneStars =
+    progressMap[dictLessonId]?.stars ??
+    (semester === 1 ? progressMap[`studio-dictation-g${grade}`]?.stars ?? 0 : 0);
 
   function speakDictation(rate: number) {
     if (!currentDict) return;
@@ -317,10 +345,10 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
     if (!dictSaved) {
       setDictSaved(true);
       const finalScore = Object.values(dictPassedIds).filter(Boolean).length;
-      if (finalScore >= 2) triggerCelebrate();
+      if (finalScore >= Math.ceil(dictList.length * 0.6)) triggerCelebrate();
       await onRewardStars({
-        lessonId: `studio-dictation-g${grade}`,
-        lessonTitle: `Nghe – Viết Chính Tả · Lớp ${grade}`,
+        lessonId: dictLessonId,
+        lessonTitle: `Chính Tả HK${semester} · Lớp ${grade}`,
         subject: 'vietnamese',
         grade,
         score: finalScore,
@@ -365,7 +393,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
       if (sc >= 2) triggerCelebrate();
       await onRewardStars({
         lessonId: `studio-${story.id}`,
-        lessonTitle: `Đọc hiểu: ${story.title} · Lớp ${grade}`,
+        lessonTitle: `Đọc hiểu HK${semester}: ${story.title} · Lớp ${grade}`,
         subject: 'vietnamese',
         grade,
         score: sc,
@@ -375,6 +403,8 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
   }
 
   function speakDialogueConversation(rate: number) {
+    stopMicRef.current?.();
+    setRecordingLineIdx(null);
     setIsSpeaking(true);
     setActiveDialogueLine(0);
     const items = dialogue.lines.map((line) => ({
@@ -395,6 +425,36 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
     });
   }
 
+  function handlePracticeLineShadowing(lineIdx: number, targetText: string) {
+    if (recordingLineIdx === lineIdx) {
+      stopMicRef.current?.();
+      stopMicRef.current = null;
+      setRecordingLineIdx(null);
+      return;
+    }
+    stopSpeaking();
+    setIsSpeaking(false);
+    setActiveDialogueLine(null);
+    stopMicRef.current?.();
+    setMicError('');
+
+    const cancel = listenAndGradeEnglish(targetText, {
+      onStart: () => setRecordingLineIdx(lineIdx),
+      onResult: (res) => {
+        setLinePronunciations((prev) => ({ ...prev, [lineIdx]: res }));
+        if (res.passed) playCorrectSound();
+        else playWrongSound();
+      },
+      onError: (msg) => {
+        setMicError(msg);
+      },
+      onEnd: () => {
+        setRecordingLineIdx((cur) => (cur === lineIdx ? null : cur));
+      },
+    });
+    stopMicRef.current = cancel;
+  }
+
   async function handleListenChoice(qIdx: number, opt: string) {
     if (listenAnswers[qIdx]) return;
     const isRight = opt === dialogue.questions[qIdx].correctAnswer;
@@ -410,7 +470,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
       if (sc >= 2) triggerCelebrate();
       await onRewardStars({
         lessonId: `studio-${dialogue.id}`,
-        lessonTitle: `Nghe Tiếng Anh: ${dialogue.title} · Lớp ${grade}`,
+        lessonTitle: `Nghe Tiếng Anh HK${semester}: ${dialogue.title} · Lớp ${grade}`,
         subject: 'english',
         grade,
         score: sc,
@@ -421,13 +481,12 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
 
   const storyScore = story.questions.filter((q, i) => storyAnswers[i] === q.correctAnswer).length;
   const listenScore = dialogue.questions.filter((q, i) => listenAnswers[i] === q.correctAnswer).length;
-  const dictDoneStars = progressMap[`studio-dictation-g${grade}`]?.stars ?? 0;
 
   return (
-    <div ref={topRef} className="max-w-3xl mx-auto space-y-4 pb-6 animate-pop">
+    <div ref={topRef} className="max-w-3xl mx-auto space-y-3.5 pb-6 animate-pop">
       <ConfettiBurst active={celebrate} />
 
-      {/* Top Bar */}
+      {/* Top Bar: Back + Grade + HK1/HK2 Switcher */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
           type="button"
@@ -441,19 +500,40 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
           Quay lại Bản đồ
         </button>
 
-        <div className="flex items-center gap-1 bg-white/95 p-1 rounded-2xl border-2 border-amber-200">
-          {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setGrade(g)}
-              className={`px-2.5 py-1 rounded-xl text-xs font-black cursor-pointer ${
-                g === grade ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-amber-50'
-              }`}
-            >
-              L{g}
-            </button>
-          ))}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Semester Filter: HK1 / HK2 */}
+          <div className="inline-flex items-center gap-1 bg-white/95 p-1 rounded-2xl border-2 border-sky-200">
+            {([1, 2] as Semester[]).map((sem) => (
+              <button
+                key={sem}
+                type="button"
+                onClick={() => setSemester(sem)}
+                className={`px-2.5 py-1 rounded-xl text-xs font-black cursor-pointer transition-all ${
+                  semester === sem
+                    ? 'bg-sky-500 text-white shadow-2xs'
+                    : 'bg-transparent text-slate-600 hover:bg-sky-50'
+                }`}
+              >
+                Học kỳ {sem}
+              </button>
+            ))}
+          </div>
+
+          {/* Grade Filter: L1..L5 */}
+          <div className="inline-flex items-center gap-1 bg-white/95 p-1 rounded-2xl border-2 border-amber-200">
+            {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGrade(g)}
+                className={`px-2.5 py-1 rounded-xl text-xs font-black cursor-pointer ${
+                  g === grade ? 'bg-amber-500 text-white' : 'bg-transparent text-slate-600 hover:bg-amber-50'
+                }`}
+              >
+                L{g}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -495,7 +575,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
           }`}
         >
           <Headphones className="w-4 h-4 shrink-0" />
-          <span>Nghe Anh</span>
+          <span>Nghe &amp; Nói Anh</span>
         </button>
       </div>
 
@@ -506,7 +586,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             <div className="text-center py-5 space-y-4">
               <div className="text-5xl">✍️🏆</div>
               <h3 className="text-2xl font-black text-slate-800">
-                Hoàn thành bài Chính Tả Lớp {grade}!
+                Hoàn thành Chính Tả Lớp {grade} · Học kỳ {semester}!
               </h3>
               <p className="text-slate-600 font-bold text-sm sm:text-base">
                 Bé viết đúng hoàn toàn{' '}
@@ -521,9 +601,9 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                     type="button"
                     onClick={() =>
                       onOpenCertificate(
-                        `Bậc Thầy Chính Tả Lớp ${grade}`,
-                        `Hoàn thành xuất sắc bài Nghe – Viết Chính Tả Tiếng Việt Lớp ${grade} (${dictScore}/${dictList.length} câu chuẩn 100%).`,
-                        '✍️ CHÍNH TẢ XUẤT SẮC',
+                        `Bậc Thầy Chính Tả Lớp ${grade} · HK${semester}`,
+                        `Hoàn thành xuất sắc bộ Nghe – Viết Chính Tả Học kỳ ${semester} Lớp ${grade} (${dictScore}/${dictList.length} câu chuẩn 100%).`,
+                        `✍️ CHÍNH TẢ HK${semester}`,
                         grade
                       )
                     }
@@ -548,6 +628,13 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                   <RotateCcw className="w-4 h-4" />
                   Luyện viết lại
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setSemester(semester === 1 ? 2 : 1)}
+                  className="mc-btn mc-btn-diamond px-5 py-3 text-sm cursor-pointer"
+                >
+                  Sang bộ Học kỳ {semester === 1 ? 2 : 1} →
+                </button>
               </div>
             </div>
           ) : (
@@ -555,7 +642,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-black text-xs">
-                    ✍️ Chính Tả · Câu {dictIdx + 1}/{dictList.length}
+                    ✍️ Chính Tả HK{semester} · Câu {dictIdx + 1}/{dictList.length}
                   </span>
                   {dictDoneStars > 0 && (
                     <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-black text-[11px]">
@@ -566,7 +653,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                 <span className="text-xs font-extrabold text-slate-500">{currentDict.focusRule}</span>
               </div>
 
-              {/* Audio dictation buttons */}
               <div className="p-4 rounded-2xl bg-amber-50/80 border-2 border-amber-200 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <p className="text-sm font-extrabold text-amber-950">
                   🔊 Bấm nghe cô Hoài My đọc, rồi gõ hoặc chọn thẻ tiếng đúng chính tả:
@@ -599,7 +685,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                 </div>
               </div>
 
-              {/* Input Mode Switcher: Tap Chips (with spelling traps) vs Pure Keyboard */}
               {!dictChecked && (
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1">
@@ -609,7 +694,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                       className={`px-3 py-1.5 rounded-lg text-xs font-black inline-flex items-center gap-1 cursor-pointer ${
                         dictInputMode === 'chips'
                           ? 'bg-white text-amber-800 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-700'
+                          : 'bg-transparent text-slate-500 hover:text-slate-700'
                       }`}
                     >
                       <Puzzle className="w-3.5 h-3.5" /> Ghép thẻ (có bẫy)
@@ -620,7 +705,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                       className={`px-3 py-1.5 rounded-lg text-xs font-black inline-flex items-center gap-1 cursor-pointer ${
                         dictInputMode === 'keyboard'
                           ? 'bg-white text-amber-800 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-700'
+                          : 'bg-transparent text-slate-500 hover:text-slate-700'
                       }`}
                     >
                       <Keyboard className="w-3.5 h-3.5" /> Tự gõ phím
@@ -632,7 +717,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                 </div>
               )}
 
-              {/* Typing input */}
               <div className="space-y-2.5">
                 <textarea
                   rows={3}
@@ -650,7 +734,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                   className="w-full p-3.5 rounded-2xl border-2 border-slate-200 focus:border-amber-400 focus:outline-none text-base sm:text-lg font-extrabold text-slate-800 bg-slate-50 focus:bg-white resize-none"
                 />
 
-                {/* Tap-to-build word chips with spelling traps */}
                 {!dictChecked && dictInputMode === 'chips' && (
                   <div className="space-y-2">
                     <p className="text-[11px] font-black text-amber-700">
@@ -679,7 +762,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                   </div>
                 )}
 
-                {/* Quick Backspace / Clear row */}
                 {!dictChecked && typedText.trim() && (
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
@@ -700,7 +782,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                 )}
               </div>
 
-              {/* Word-by-word LCS grading */}
               {dictChecked ? (
                 <div
                   className={`p-4 rounded-2xl border-2 space-y-3 animate-pop ${
@@ -777,9 +858,9 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
       )}
 
       {/* ================= MODE 2: ILLUSTRATED READING STORY ================= */}
-      {mode === 'story' && (
+      {mode === 'story' && story && (
         <div className="bg-white rounded-[2rem] border-4 border-sky-200 shadow-xl p-5 sm:p-7 space-y-5">
-          {/* Story Selector Pills (2 stories per grade) */}
+          {/* Story Selector Pills (3 stories per semester = 6/grade!) */}
           <div className="flex items-center gap-2 flex-wrap">
             {stories.map((st, sIdx) => {
               const doneStars = progressMap[`studio-${st.id}`]?.stars ?? 0;
@@ -799,7 +880,9 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-sky-300'
                   }`}
                 >
-                  <span>Truyện {sIdx + 1}</span>
+                  <span>
+                    Truyện {sIdx + 1} (HK{semester})
+                  </span>
                   {doneStars > 0 && <span>✅</span>}
                 </button>
               );
@@ -814,7 +897,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             />
             <div className="space-y-2 flex-1">
               <span className="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 font-black text-xs">
-                📖 Truyện Đọc Hiểu · Lớp {grade}
+                📖 Truyện Đọc Hiểu · Lớp {grade} · Học kỳ {semester}
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-800">{story.title}</h2>
               <div className="flex items-center gap-2 flex-wrap">
@@ -846,7 +929,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             </div>
           </div>
 
-          {/* Story paragraphs with live read-along highlighting */}
           <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFDF7] border-2 border-amber-100 space-y-2.5 text-base sm:text-lg font-semibold text-slate-800 leading-relaxed">
             {story.paragraphs.map((p, pIdx) => (
               <p
@@ -862,7 +944,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             ))}
           </div>
 
-          {/* Comprehension Questions (options shuffled across A/B/C/D!) */}
           <div className="space-y-4">
             <h3 className="font-black text-slate-800 text-base flex items-center gap-1.5">
               <Sparkles className="w-5 h-5 text-amber-500" />
@@ -932,7 +1013,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                     type="button"
                     onClick={() =>
                       onOpenCertificate(
-                        `Đọc Hiểu Xuất Sắc Lớp ${grade}`,
+                        `Đọc Hiểu Xuất Sắc Lớp ${grade} · HK${semester}`,
                         `Hoàn thành truyện "${story.title}" với ${storyScore}/${story.questions.length} câu đọc hiểu đúng.`,
                         '📖 YÊU ĐỌC SÁCH',
                         grade
@@ -974,12 +1055,12 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
         </div>
       )}
 
-      {/* ================= MODE 3: ENGLISH DIALOGUE LISTENING ================= */}
-      {mode === 'listening' && (
+      {/* ================= MODE 3: ENGLISH DIALOGUE LISTENING + SHADOWING MIC ================= */}
+      {mode === 'listening' && dialogue && (
         <div className="bg-white rounded-[2rem] border-4 border-emerald-200 shadow-xl p-5 sm:p-7 space-y-5">
-          {/* Dialogue Selector Pills (2 dialogues per grade) */}
+          {/* Dialogue Selector Pills (3 dialogues per semester = 6/grade!) */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {dialogues.map((d, dIdx) => {
                 const doneStars = progressMap[`studio-${d.id}`]?.stars ?? 0;
                 return (
@@ -989,9 +1070,10 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                     onClick={() => {
                       haltAudio();
                       setDialogueIdx(dIdx);
-                      setShowTranscript(false);
                       setListenAnswers({});
                       setListenSaved(false);
+                      setLinePronunciations({});
+                      setMicError('');
                     }}
                     className={`px-3 py-1.5 rounded-xl border-2 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                       dIdx === dialogueIdx
@@ -999,7 +1081,9 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                         : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-300'
                     }`}
                   >
-                    <span>Hội thoại {dIdx + 1}</span>
+                    <span>
+                      Bài {dIdx + 1} (HK{semester})
+                    </span>
                     {doneStars > 0 && <span>✅</span>}
                   </button>
                 );
@@ -1009,25 +1093,25 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             <button
               type="button"
               onClick={() => setShowTranscript((v) => !v)}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {showTranscript ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              {showTranscript ? 'Ẩn lời thoại' : 'Xem lời thoại & dịch'}
+              {showTranscript ? <EyeOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {showTranscript ? 'Ẩn lời thoại' : 'Lời thoại & Luyện nói 🎙️'}
             </button>
           </div>
 
           <div>
             <span className="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-black text-xs">
-              🎧 Luyện Nghe 2 Giọng Bản Ngữ · {dialogue.levelTag}
+              🎧 Nghe 2 Giọng &amp; Luyện Phát Âm · {dialogue.levelTag}
             </span>
             <h2 className="text-xl sm:text-2xl font-black text-slate-800 mt-1">{dialogue.title}</h2>
           </div>
 
-          {/* 2-Voice Audio Player Panel */}
+          {/* 2-Voice Audio Player + Shadowing Quick Open */}
           <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-200 space-y-2.5">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
               <p className="text-sm font-extrabold text-emerald-950">
-                🎧 Nghe hội thoại 2 nhân vật (giọng nam &amp; nữ chuẩn Mỹ) rồi trả lời 3 câu hỏi bên dưới nhé!
+                🎧 Nghe hội thoại 2 nhân vật (nam &amp; nữ chuẩn Mỹ), bấm <strong>Luyện nói 🎙️</strong> để đọc nhại theo từng câu rồi trả lời câu hỏi nhé!
               </p>
               <div className="flex items-center gap-2 shrink-0 flex-wrap">
                 <button
@@ -1045,6 +1129,15 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                 >
                   🐢 Nghe chậm
                 </button>
+                {!showTranscript && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTranscript(true)}
+                    className="mc-btn mc-btn-gold px-3.5 py-2 text-xs inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Mic className="w-3.5 h-3.5" /> Luyện nói
+                  </button>
+                )}
                 {isSpeaking && (
                   <button
                     type="button"
@@ -1067,52 +1160,124 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             )}
           </div>
 
-          {/* Optional Transcript with per-line gender voice + active highlight */}
+          {/* Transcript + Per-Line Shadowing Pronunciation Scorer */}
           {showTranscript && (
             <div className="p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 space-y-2.5 animate-pop">
-              {dialogue.lines.map((line, lIdx) => (
-                <div
-                  key={lIdx}
-                  className={`p-3 rounded-xl border flex items-start justify-between gap-3 transition-colors ${
-                    activeDialogueLine === lIdx
-                      ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200'
-                      : 'bg-white border-slate-100'
-                  }`}
-                >
-                  <div>
-                    <p className="text-sm font-black text-slate-800">
-                      <span className="text-emerald-700">
-                        {line.voice === 'male' ? '👦 ' : '👧 '}
-                        {line.speaker}:
-                      </span>{' '}
-                      {line.text}
-                    </p>
-                    <p className="text-xs font-semibold text-slate-500 mt-0.5">→ {line.vi}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsSpeaking(true);
-                      setActiveDialogueLine(lIdx);
-                      void speakText(line.text, 'en-US', 0.88, {
-                        voice: line.voice,
-                        onEnd: () => {
-                          setIsSpeaking(false);
-                          setActiveDialogueLine(null);
-                        },
-                      });
-                    }}
-                    className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 cursor-pointer hover:bg-emerald-100"
-                    title="Nghe câu này"
+              <div className="flex items-center justify-between gap-2 flex-wrap pb-1">
+                <p className="text-xs font-black text-emerald-800">
+                  🎙️ Luyện nói đóng vai (Shadowing): Bấm 🔊 nghe mẫu trước, rồi bấm 🎙️ đọc to câu tiếng Anh!
+                </p>
+              </div>
+
+              {micError && (
+                <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  ⚠️ {micError}
+                </p>
+              )}
+
+              {dialogue.lines.map((line, lIdx) => {
+                const isRec = recordingLineIdx === lIdx;
+                const pron = linePronunciations[lIdx];
+                return (
+                  <div
+                    key={lIdx}
+                    className={`p-3 rounded-xl border space-y-2 transition-colors ${
+                      activeDialogueLine === lIdx || isRec
+                        ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200'
+                        : 'bg-white border-slate-100'
+                    }`}
                   >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-slate-800">
+                          <span className="text-emerald-700">
+                            {line.voice === 'male' ? '👦 ' : '👧 '}
+                            {line.speaker}:
+                          </span>{' '}
+                          {line.text}
+                        </p>
+                        <p className="text-xs font-semibold text-slate-500 mt-0.5">→ {line.vi}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopMicRef.current?.();
+                            setRecordingLineIdx(null);
+                            setIsSpeaking(true);
+                            setActiveDialogueLine(lIdx);
+                            void speakText(line.text, 'en-US', 0.88, {
+                              voice: line.voice,
+                              onEnd: () => {
+                                setIsSpeaking(false);
+                                setActiveDialogueLine(null);
+                              },
+                            });
+                          }}
+                          className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center cursor-pointer hover:bg-emerald-100"
+                          title="Nghe mẫu câu này"
+                        >
+                          <Volume2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePracticeLineShadowing(lIdx, line.text)}
+                          className={`px-2.5 h-8 rounded-xl border font-black text-xs inline-flex items-center gap-1 cursor-pointer transition-all ${
+                            isRec
+                              ? 'bg-rose-500 border-rose-700 text-white animate-pulse'
+                              : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                          }`}
+                          title="Đọc thử câu này để chấm phát âm"
+                        >
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>{isRec ? 'Đang nghe…' : 'Đọc thử'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {pron && (
+                      <div
+                        className={`p-2.5 rounded-xl border text-xs space-y-1.5 ${
+                          pron.passed
+                            ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950'
+                            : 'bg-amber-50/90 border-amber-300 text-amber-950'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-black">
+                            {pron.accuracyPct >= 90
+                              ? `🌟 Phát âm xuất sắc (${pron.accuracyPct}%)!`
+                              : pron.passed
+                              ? `👍 Khá chuẩn rồi (${pron.accuracyPct}%)!`
+                              : `💪 Độ khớp ${pron.accuracyPct}% — nghe mẫu rồi đọc lại từ màu cam nhé!`}
+                          </span>
+                          <span className="text-[11px] font-bold opacity-80">
+                            Nghe được: “{pron.transcript}”
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {pron.words.map((w, wi) => (
+                            <span
+                              key={wi}
+                              className={`px-2 py-0.5 rounded-lg font-extrabold ${
+                                w.matched
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-200/80 text-amber-900 underline decoration-wavy'
+                              }`}
+                            >
+                              {w.matched ? `✓ ${w.word}` : w.word}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          {/* Listening Questions (options shuffled across A/B/C/D!) */}
+          {/* Listening Questions */}
           <div className="space-y-4">
             {dialogue.questions.map((q, qIdx) => {
               const picked = listenAnswers[qIdx];
@@ -1159,7 +1324,6 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
             })}
           </div>
 
-          {/* Listening Completion Summary Card */}
           {listenSaved && (
             <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-950 space-y-3 animate-pop">
               <div className="flex items-start gap-2.5">
@@ -1169,7 +1333,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                     🎧 Tuyệt vời! Bé nghe hiểu đúng {listenScore}/{dialogue.questions.length} câu ({dialogue.levelTag})!
                   </p>
                   <p className="text-xs sm:text-sm font-bold text-emerald-800 mt-0.5">
-                    Mẹo: Hãy bật "Xem lời thoại &amp; dịch" và đọc nhại theo từng nhân vật để luyện phát âm chuẩn Mỹ nhé!
+                    Mẹo: Bấm "Lời thoại &amp; Luyện nói 🎙️" để đọc thử từng câu cùng Rồng Bim nhé!
                   </p>
                 </div>
               </div>
@@ -1179,8 +1343,8 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                     type="button"
                     onClick={() =>
                       onOpenCertificate(
-                        `Nghe Tiếng Anh Xuất Sắc Lớp ${grade}`,
-                        `Hoàn thành bài nghe "${dialogue.title}" (${dialogue.levelTag}) đạt ${listenScore}/${dialogue.questions.length} câu đúng.`,
+                        `Nghe & Nói Tiếng Anh Lớp ${grade} · HK${semester}`,
+                        `Hoàn thành bài hội thoại "${dialogue.title}" (${dialogue.levelTag}) đạt ${listenScore}/${dialogue.questions.length} câu đúng.`,
                         '🎧 ENGLISH LISTENING',
                         grade
                       )
@@ -1206,14 +1370,15 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                     onClick={() => {
                       haltAudio();
                       setDialogueIdx((i) => (i + 1) % dialogues.length);
-                      setShowTranscript(false);
                       setListenAnswers({});
                       setListenSaved(false);
+                      setLinePronunciations({});
+                      setMicError('');
                       scrollToStudioTop();
                     }}
                     className="mc-btn mc-btn-emerald px-4 py-2 text-xs cursor-pointer"
                   >
-                    {dialogueIdx + 1 < dialogues.length ? 'Nghe hội thoại tiếp theo →' : '← Nghe lại Hội thoại 1'}
+                    {dialogueIdx + 1 < dialogues.length ? 'Nghe hội thoại tiếp theo →' : '← Nghe lại Bài 1'}
                   </button>
                 )}
               </div>

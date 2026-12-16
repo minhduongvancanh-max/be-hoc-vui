@@ -809,6 +809,51 @@ app.get('/api/skills/mastery', authMiddleware, async (req, res) => {
   res.json(report);
 });
 
+app.post('/api/diagnostics/save', authMiddleware, writeRoute(async (db, req) => {
+  const { active } = await resolveActiveProfile(db, req);
+  const b = req.body || {};
+  const kind = b.kind === 'semester_exam' ? 'semester_exam' : 'placement';
+  const termId = String(b.termId || (kind === 'placement' ? 'placement' : 'mid-hk1')).slice(0, 32);
+  const subjectScope = ['math', 'vietnamese', 'english', 'all'].includes(b.subjectScope)
+    ? b.subjectScope
+    : 'all';
+  const grade = Math.min(5, Math.max(1, Number(b.grade) || active.grade));
+  const totalQuestions = Math.max(1, Math.min(40, Number(b.totalQuestions) || 9));
+  const score = Math.max(0, Math.min(totalQuestions, Number(b.score) || 0));
+  const mathScore = Math.max(0, Number(b.mathScore) || 0);
+  const mathTotal = Math.max(0, Number(b.mathTotal) || 0);
+  const vnScore = Math.max(0, Number(b.vnScore) || 0);
+  const vnTotal = Math.max(0, Number(b.vnTotal) || 0);
+  const enScore = Math.max(0, Number(b.enScore) || 0);
+  const enTotal = Math.max(0, Number(b.enTotal) || 0);
+  const durationSeconds = Math.max(5, Math.min(3600, Math.round(Number(b.durationSeconds) || 60)));
+  const nowIso = new Date().toISOString();
+
+  await db.execute(
+    `INSERT INTO diagnostic_reports (
+       profile_id, kind, term_id, subject_scope, grade, score, total_questions,
+       math_score, math_total, vn_score, vn_total, en_score, en_total, duration_seconds, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    active.id,
+    kind,
+    termId,
+    subjectScope,
+    grade,
+    score,
+    totalQuestions,
+    mathScore,
+    mathTotal,
+    vnScore,
+    vnTotal,
+    enScore,
+    enTotal,
+    durationSeconds,
+    nowIso
+  );
+
+  return respond(201, { ok: true });
+}));
+
 app.post('/api/parent/verify-pin', authMiddleware, async (req, res) => {
   const { pin } = req.body || {};
   const ok = String(pin || '').trim() === String(req.user.parent_pin);
@@ -842,6 +887,36 @@ app.get('/api/parent/summary', authMiddleware, async (req, res) => {
   const totalTimeRow = await db.queryOne('SELECT CAST(COALESCE(SUM(duration_seconds), 0) AS INTEGER) AS "totalSec" FROM activity_logs_v2 WHERE profile_id = ?', active.id);
 
   const skillReport = await getParentSkillReport(db, active.id);
+  const latestPlacementRow = await db.queryOne(
+    `SELECT * FROM diagnostic_reports
+     WHERE profile_id = ? AND kind = 'placement'
+     ORDER BY created_at DESC LIMIT 1`,
+    active.id
+  );
+  const semesterExamRows = await db.queryAll(
+    `SELECT * FROM diagnostic_reports
+     WHERE profile_id = ? AND kind = 'semester_exam'
+     ORDER BY created_at DESC LIMIT 8`,
+    active.id
+  );
+
+  const mapDiag = (r) => ({
+    id: Number(r.id),
+    kind: r.kind,
+    termId: r.term_id,
+    subjectScope: r.subject_scope,
+    grade: Number(r.grade),
+    score: Number(r.score),
+    totalQuestions: Number(r.total_questions),
+    mathScore: Number(r.math_score),
+    mathTotal: Number(r.math_total),
+    vnScore: Number(r.vn_score),
+    vnTotal: Number(r.vn_total),
+    enScore: Number(r.en_score),
+    enTotal: Number(r.en_total),
+    durationSeconds: Number(r.duration_seconds),
+    createdAt: r.created_at,
+  });
 
   res.json({
     user: sanitizeAccount(req.user, profiles, active),
@@ -850,6 +925,8 @@ app.get('/api/parent/summary', authMiddleware, async (req, res) => {
     subjectStats,
     skillMastery: skillReport.skillMastery,
     guessSignals: skillReport.guessSignals,
+    latestPlacement: latestPlacementRow ? mapDiag(latestPlacementRow) : null,
+    semesterExams: semesterExamRows.map(mapDiag),
     recentLogs: recentLogs.map((l) => ({
       id: l.id,
       lessonId: l.lesson_id,

@@ -6,16 +6,26 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
+  FileCheck2,
   RotateCcw,
   Sparkles,
   Square,
   Target,
   Volume2,
 } from 'lucide-react';
+import { api } from '../api';
 import { Grade, LessonProgress, SubjectId } from '../types';
 import { SUBJECTS } from '../data/subjectMeta';
 import { loadGrade } from '../data/browserCurriculum';
-import { buildPlacementTest, DiagnosticQuestion } from '../data/placementGenerator';
+import {
+  buildPlacementTest,
+  buildSemesterExam,
+  DiagnosticQuestion,
+  EXAM_TERMS,
+  ExamSubjectScope,
+  ExamTermId,
+} from '../data/placementGenerator';
 import { detectQuestionSpeechLang, speakText, stopSpeaking } from '../utils/speech';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
@@ -26,13 +36,25 @@ interface PlacementTestModalProps {
   progressMap?: Record<string, LessonProgress>;
   onExit: () => void;
   onJumpToSubject: (grade: Grade, subject: SubjectId) => void;
-  onOpenCertificate: (title: string, subtitle: string, grade?: Grade) => void;
+  onOpenCertificate: (title: string, subtitle: string, badgeText?: string, grade?: Grade) => void;
   onFinishSave: (payload: {
+    lessonId: string;
+    lessonTitle: string;
+    subject: SubjectId;
     grade: Grade;
     score: number;
     totalQuestions: number;
     durationSeconds: number;
   }) => Promise<void>;
+}
+
+const SEMESTER_EXAM_LIMIT_SECONDS = 15 * 60; // 15 minutes
+
+function formatMmSs(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
 export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
@@ -44,7 +66,11 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
   onOpenCertificate,
   onFinishSave,
 }) => {
+  const [hubTab, setHubTab] = useState<'placement' | 'semester_exam'>('placement');
   const [grade, setGrade] = useState<Grade>(initialGrade);
+  const [examTerm, setExamTerm] = useState<ExamTermId>('mid-hk1');
+  const [examScope, setExamScope] = useState<ExamSubjectScope>('all');
+
   const [stage, setStage] = useState<'intro' | 'running' | 'result'>('intro');
   const [attemptSeed, setAttemptSeed] = useState(0);
   const [idx, setIdx] = useState(0);
@@ -56,8 +82,11 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
   const [readyGrade, setReadyGrade] = useState<Grade | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [remainingSec, setRemainingSec] = useState(SEMESTER_EXAM_LIMIT_SECONDS);
+  const [confirmExit, setConfirmExit] = useState(false);
 
   const startedAtRef = useRef<number>(Date.now());
+  const finishedRef = useRef<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -71,13 +100,38 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
 
   const questions: DiagnosticQuestion[] = useMemo(() => {
     if (readyGrade !== grade) return [];
+    if (hubTab === 'semester_exam') {
+      return buildSemesterExam(grade, examScope, examTerm, attemptSeed);
+    }
     return buildPlacementTest(grade, attemptSeed);
-  }, [grade, readyGrade, attemptSeed]);
+  }, [grade, readyGrade, hubTab, examScope, examTerm, attemptSeed]);
   const currentQ = questions[idx];
 
   useEffect(() => {
     return () => stopSpeaking();
   }, []);
+
+  // 15-minute countdown timer for Semester Exam
+  useEffect(() => {
+    if (stage !== 'running' || hubTab !== 'semester_exam') return;
+    const timer = window.setInterval(() => {
+      setRemainingSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [stage, hubTab]);
+
+  useEffect(() => {
+    if (stage === 'running' && hubTab === 'semester_exam' && remainingSec === 0 && !finishedRef.current) {
+      void finalizeSession(answers);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, hubTab, remainingSec]);
 
   function haltAudio() {
     stopSpeaking();
@@ -85,14 +139,17 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
   }
 
   function startTest(nextSeed = attemptSeed) {
-    if (readyGrade !== grade) return;
+    if (readyGrade !== grade || questions.length === 0) return;
     haltAudio();
+    finishedRef.current = false;
     if (nextSeed !== attemptSeed) setAttemptSeed(nextSeed);
     startedAtRef.current = Date.now();
     setIdx(0);
     setAnswers({});
     setSelected('');
     setShowReview(false);
+    setConfirmExit(false);
+    setRemainingSec(SEMESTER_EXAM_LIMIT_SECONDS);
     setStage('running');
   }
 
@@ -107,9 +164,79 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
     });
   }
 
-  async function handleChoose(opt: string) {
+  async function finalizeSession(
+    finalAnswers: Record<string, { chosen: string; correct: boolean; subject: SubjectId }>
+  ) {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    haltAudio();
+
+    const totalCorrect = Object.values(finalAnswers).filter((a) => a.correct).length;
+    const duration = Math.max(15, Math.round((Date.now() - startedAtRef.current) / 1000));
+
+    const perSubj: Record<SubjectId, { correct: number; total: number }> = {
+      math: { correct: 0, total: 0 },
+      vietnamese: { correct: 0, total: 0 },
+      english: { correct: 0, total: 0 },
+    };
+    for (const q of questions) {
+      perSubj[q.subject].total += 1;
+      if (finalAnswers[q.id]?.correct) perSubj[q.subject].correct += 1;
+    }
+
+    const termMeta = EXAM_TERMS.find((t) => t.id === examTerm) || EXAM_TERMS[0];
+    const scopeLabel = examScope === 'all' ? 'Tổng hợp 3 môn' : SUBJECTS[examScope].name;
+    const lessonId =
+      hubTab === 'placement'
+        ? `studio-placement-g${grade}`
+        : `studio-exam-g${grade}-${examScope}-${examTerm}`;
+    const lessonTitle =
+      hubTab === 'placement'
+        ? `Kiểm tra đầu vào 3 môn · Lớp ${grade}`
+        : `${termMeta.label} (${scopeLabel}) · Lớp ${grade}`;
+    const primarySubj: SubjectId = hubTab === 'semester_exam' && examScope !== 'all' ? examScope : 'math';
+
+    setSaving(true);
+    try {
+      await Promise.all([
+        onFinishSave({
+          lessonId,
+          lessonTitle,
+          subject: primarySubj,
+          grade,
+          score: totalCorrect,
+          totalQuestions: questions.length,
+          durationSeconds: duration,
+        }),
+        api.saveDiagnosticReport({
+          kind: hubTab,
+          termId: hubTab === 'placement' ? 'placement' : examTerm,
+          subjectScope: hubTab === 'placement' ? 'all' : examScope,
+          grade,
+          score: totalCorrect,
+          totalQuestions: questions.length,
+          mathScore: perSubj.math.correct,
+          mathTotal: perSubj.math.total,
+          vnScore: perSubj.vietnamese.correct,
+          vnTotal: perSubj.vietnamese.total,
+          enScore: perSubj.english.correct,
+          enTotal: perSubj.english.total,
+          durationSeconds: duration,
+        }),
+      ]);
+    } catch {
+      // ignore save error so result still renders cleanly
+    } finally {
+      setSaving(false);
+      playSuccessFanfare();
+      setStage('result');
+    }
+  }
+
+  function handleChoose(opt: string) {
     if (!currentQ || selected) return;
     setSelected(opt);
+    setConfirmExit(false);
     const isRight = opt.trim() === currentQ.correctAnswer.trim();
     if (isRight) playCorrectSound();
     else playWrongSound();
@@ -120,29 +247,13 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
     };
     setAnswers(nextAnswers);
 
-    window.setTimeout(async () => {
+    window.setTimeout(() => {
       haltAudio();
       if (idx + 1 < questions.length) {
         setIdx((i) => i + 1);
         setSelected('');
       } else {
-        const totalCorrect = Object.values(nextAnswers).filter((a) => a.correct).length;
-        const duration = Math.max(15, Math.round((Date.now() - startedAtRef.current) / 1000));
-        setSaving(true);
-        try {
-          await onFinishSave({
-            grade,
-            score: totalCorrect,
-            totalQuestions: questions.length,
-            durationSeconds: duration,
-          });
-        } catch {
-          // ignore save error so result still renders
-        } finally {
-          setSaving(false);
-          playSuccessFanfare();
-          setStage('result');
-        }
+        void finalizeSession(nextAnswers);
       }
     }, 520);
   }
@@ -161,74 +272,202 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
   }, [questions, answers]);
 
   const totalScore = Object.values(answers).filter((a) => a.correct).length;
+  const tenPointScore = Math.round((totalScore / Math.max(1, questions.length)) * 100) / 10;
+
   const weakestSubject = (['math', 'vietnamese', 'english'] as SubjectId[]).reduce((worst, sid) => {
-    const curRatio = breakdown[sid].correct / Math.max(1, breakdown[sid].total);
-    const worstRatio = breakdown[worst].correct / Math.max(1, breakdown[worst].total);
+    if (breakdown[sid].total === 0) return worst;
+    if (breakdown[worst].total === 0) return sid;
+    const curRatio = breakdown[sid].correct / breakdown[sid].total;
+    const worstRatio = breakdown[worst].correct / breakdown[worst].total;
     return curRatio < worstRatio ? sid : worst;
   }, 'math' as SubjectId);
 
-  const prevPlacement = progressMap[`studio-placement-g${grade}`];
+  const termMeta = EXAM_TERMS.find((t) => t.id === examTerm) || EXAM_TERMS[0];
+  const scopeLabel = examScope === 'all' ? 'Tổng hợp 3 môn' : SUBJECTS[examScope].name;
+  const prevRecord =
+    hubTab === 'placement'
+      ? progressMap[`studio-placement-g${grade}`]
+      : progressMap[`studio-exam-g${grade}-${examScope}-${examTerm}`];
 
   const levelSummary =
-    totalScore >= 8
+    hubTab === 'semester_exam'
+      ? tenPointScore >= 9
+        ? {
+            badge: '🏆 Học lực Xuất Sắc (Điểm 9–10)',
+            advice: `${childName} làm bài ${termMeta.shortLabel} (${scopeLabel}) cực kỳ xuất sắc! Đã lưu kết quả vào Góc Phụ Huynh.`,
+            certTitle: `Điểm ${tenPointScore}/10 · ${termMeta.label} Lớp ${grade}`,
+            certBadge: `🏆 ${termMeta.shortLabel.toUpperCase()} · ${tenPointScore}/10`,
+          }
+        : tenPointScore >= 7
+        ? {
+            badge: '🌟 Học lực Khá – Giỏi',
+            advice: `${childName} nắm khá vững kiến thức ${termMeta.shortLabel}! Xem lại các câu sai bên dưới để bứt phá điểm 10 nhé.`,
+            certTitle: `Hoàn Thành ${termMeta.label} (${scopeLabel}) Lớp ${grade}`,
+            certBadge: `🌟 ${termMeta.shortLabel.toUpperCase()} · ${tenPointScore}/10`,
+          }
+        : {
+            badge: '🌱 Cần ôn tập thêm trước kỳ thi',
+            advice: `Hãy mở bảng "Xem lại giải thích" bên dưới để ôn kỹ những mảng kiến thức ${termMeta.shortLabel} còn nhầm nhé!`,
+            certTitle: `Nỗ Lực Ôn Thi ${termMeta.shortLabel} Lớp ${grade}`,
+            certBadge: `📝 ÔN THI ${termMeta.shortLabel.toUpperCase()}`,
+          }
+      : totalScore >= 8
       ? {
           badge: '🌟 Năng lực Xuất sắc',
-          advice: `${childName} nắm rất chắc chương trình Lớp ${grade}! Bé có thể tăng tốc sang các chặng Vận dụng & Đấu trường Cuối tuần.`,
+          advice: `${childName} nắm rất chắc chương trình Lớp ${grade}! Kết quả 3 môn đã được lưu lên Góc Phụ Huynh.`,
           certTitle: `Xuất Sắc Kiểm Tra Đầu Vào Lớp ${grade}`,
+          certBadge: '🎯 KIỂM TRA ĐẦU VÀO',
         }
       : totalScore >= 5
       ? {
           badge: '✅ Vững nền tảng Cơ bản',
-          advice: `${childName} đã vững kiến thức nền Lớp ${grade}. Nên tập trung củng cố thêm môn ${SUBJECTS[weakestSubject].name} để đạt điểm 9–10 đều 3 môn!`,
+          advice: `${childName} đã vững kiến thức nền Lớp ${grade}. Nên củng cố thêm môn ${SUBJECTS[weakestSubject].name} (đã đồng bộ lên Góc Phụ Huynh)!`,
           certTitle: `Hoàn Thành Đánh Giá Năng Lực Lớp ${grade}`,
+          certBadge: '🎯 KIỂM TRA ĐẦU VÀO',
         }
       : {
           badge: '🌱 Cần củng cố từ Ải đầu',
-          advice: `Nên bắt đầu chậm rãi từ Ải 1 của môn ${SUBJECTS[weakestSubject].name} (bật tự đọc & xem kỹ Ví dụ mẫu cùng Rồng Bim).`,
+          advice: `Nên bắt đầu chậm rãi từ Ải 1 của môn ${SUBJECTS[weakestSubject].name} cùng Rồng Bim nhé.`,
           certTitle: `Khởi Động Hành Trình Lớp ${grade}`,
+          certBadge: '🎯 KIỂM TRA ĐẦU VÀO',
         };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4 animate-pop">
-      <ConfettiBurst active={stage === 'result' && totalScore >= 6} />
+    <div className="max-w-2xl mx-auto space-y-4 pb-6 animate-pop">
+      <ConfettiBurst
+        active={
+          stage === 'result' &&
+          (hubTab === 'semester_exam' ? tenPointScore >= 7 : totalScore >= 6)
+        }
+      />
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
           type="button"
           onClick={() => {
+            if (stage === 'running') {
+              if (Object.keys(answers).length > 0 && !confirmExit) {
+                setConfirmExit(true);
+                return;
+              }
+              haltAudio();
+              setConfirmExit(false);
+              setStage('intro');
+              return;
+            }
             haltAudio();
             onExit();
           }}
           className="px-3.5 py-2 rounded-2xl bg-white border-2 border-slate-200 font-black text-xs text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          Quay lại Bản đồ
+          {stage === 'running' ? 'Dừng bài thi' : 'Quay lại Bản đồ'}
         </button>
 
-        <span className="px-3 py-1.5 rounded-full bg-white/95 border-2 border-sky-200 text-sky-800 font-black text-xs">
-          🎯 Kiểm tra đầu vào · Lớp {grade}
-        </span>
+        {stage === 'running' && hubTab === 'semester_exam' ? (
+          <span
+            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border-2 font-black text-xs ${
+              remainingSec <= 60
+                ? 'bg-rose-100 border-rose-400 text-rose-800 animate-pulse'
+                : 'bg-white/95 border-amber-300 text-amber-900'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" /> Còn {formatMmSs(remainingSec)}
+          </span>
+        ) : (
+          <span className="px-3 py-1.5 rounded-full bg-white/95 border-2 border-sky-200 text-sky-800 font-black text-xs">
+            {hubTab === 'placement' ? `🎯 Test đầu vào · Lớp ${grade}` : `📝 ${termMeta.shortLabel} · Lớp ${grade}`}
+          </span>
+        )}
       </div>
+
+      {/* Mid-exam exit guard */}
+      {stage === 'running' && confirmExit && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-pop">
+          <p className="text-xs sm:text-sm font-black text-amber-950">
+            ⚠️ Đang làm tới câu {idx + 1}/{questions.length} — thoát bây giờ sẽ hủy kết quả bài thi này!
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmExit(false)}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500 text-white font-black text-xs cursor-pointer"
+            >
+              Làm tiếp
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                haltAudio();
+                setConfirmExit(false);
+                setStage('intro');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-700 font-black text-xs cursor-pointer"
+            >
+              Thoát bài
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2-Tab Mode Switcher on Intro */}
+      {stage === 'intro' && (
+        <div className="grid grid-cols-2 gap-2 bg-white/95 p-1.5 rounded-2xl border-2 border-slate-200 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setHubTab('placement')}
+            className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 border-2 cursor-pointer transition-all ${
+              hubTab === 'placement'
+                ? 'bg-sky-500 border-sky-700 text-white shadow-2xs'
+                : 'bg-transparent border-transparent text-slate-600 hover:bg-sky-50/70'
+            }`}
+          >
+            <Target className="w-4 h-4 shrink-0" />
+            <span>Test Đầu Vào (5p)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHubTab('semester_exam')}
+            className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 border-2 cursor-pointer transition-all ${
+              hubTab === 'semester_exam'
+                ? 'bg-amber-500 border-amber-700 text-white shadow-2xs'
+                : 'bg-transparent border-transparent text-slate-600 hover:bg-amber-50/70'
+            }`}
+          >
+            <FileCheck2 className="w-4 h-4 shrink-0" />
+            <span>Đề Thi Học Kỳ (15p)</span>
+          </button>
+        </div>
+      )}
 
       {stage === 'intro' && (
         <div className="bg-white rounded-[2rem] border-4 border-sky-200 shadow-xl p-6 sm:p-7 space-y-5">
           <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
-              <Target className="w-8 h-8" />
+            <div
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${
+                hubTab === 'placement' ? 'bg-sky-100 text-sky-600' : 'bg-amber-100 text-amber-600'
+              }`}
+            >
+              {hubTab === 'placement' ? <Target className="w-8 h-8" /> : <FileCheck2 className="w-8 h-8" />}
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-800">
-                Kiểm tra đầu vào nhanh (5 phút)
+                {hubTab === 'placement'
+                  ? 'Kiểm tra đầu vào nhanh (5 phút)'
+                  : 'Đề thi Giữa kỳ & Cuối kỳ chuẩn Bộ GD&ĐT'}
               </h2>
               <p className="text-sm font-semibold text-slate-500">
-                Đo năng lực 3 môn Toán – Tiếng Việt – Tiếng Anh để tìm đúng điểm mạnh &amp; lỗ hổng cho {childName}.
+                {hubTab === 'placement'
+                  ? `Đo năng lực 3 môn Toán – Tiếng Việt – Tiếng Anh và đồng bộ biểu đồ lên Góc Phụ Huynh cho ${childName}.`
+                  : 'Bộ đề 15 câu (15 phút) chấm thang điểm 10 chính thức cho Học kỳ 1 & Học kỳ 2, kèm Giấy Khen Học Kỳ.'}
               </p>
             </div>
           </div>
 
+          {/* Grade Picker */}
           <div className="space-y-2">
             <p className="text-xs font-black uppercase tracking-wider text-slate-400">
-              Chọn lớp muốn đánh giá năng lực:
+              Chọn khối lớp:
             </p>
             <div className="grid grid-cols-5 gap-2">
               {([1, 2, 3, 4, 5] as Grade[]).map((g) => (
@@ -248,15 +487,84 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
             </div>
           </div>
 
-          {prevPlacement && (
+          {/* Extra Semester Exam Pickers */}
+          {hubTab === 'semester_exam' && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-black uppercase tracking-wider text-slate-400">
+                  Chọn kỳ kiểm tra định kỳ:
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {EXAM_TERMS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setExamTerm(t.id)}
+                      className={`py-2.5 px-2 rounded-2xl font-black text-xs sm:text-sm border-2 cursor-pointer transition-all ${
+                        examTerm === t.id
+                          ? 'bg-amber-500 border-amber-700 text-white shadow-2xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-amber-300'
+                      }`}
+                    >
+                      {t.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-black uppercase tracking-wider text-slate-400">
+                  Chọn môn thi:
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: 'all', label: '🎯 Cả 3 môn' },
+                      { id: 'math', label: '🧮 Toán' },
+                      { id: 'vietnamese', label: '📖 Tiếng Việt' },
+                      { id: 'english', label: '🌍 Tiếng Anh' },
+                    ] as { id: ExamSubjectScope; label: string }[]
+                  ).map((sc) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => setExamScope(sc.id)}
+                      className={`py-2.5 px-2 rounded-2xl font-black text-xs sm:text-sm border-2 cursor-pointer transition-all ${
+                        examScope === sc.id
+                          ? 'bg-emerald-500 border-emerald-700 text-white shadow-2xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-300'
+                      }`}
+                    >
+                      {sc.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {prevRecord && (
             <div className="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
-              ✅ Kỷ lục Lớp {grade} trước đây: {prevPlacement.bestScore}/{prevPlacement.totalQuestions} câu đúng ({'⭐'.repeat(prevPlacement.stars || 0) || 'Chưa đạt sao'}).
+              ✅ Kỷ lục trước đây:{' '}
+              {hubTab === 'semester_exam'
+                ? `${Math.round((prevRecord.bestScore / Math.max(1, prevRecord.totalQuestions)) * 100) / 10}/10 điểm (${prevRecord.bestScore}/${prevRecord.totalQuestions} câu)`
+                : `${prevRecord.bestScore}/${prevRecord.totalQuestions} câu đúng`}{' '}
+              ({'⭐'.repeat(prevRecord.stars || 0) || 'Chưa đạt sao'}).
             </div>
           )}
 
           <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-1.5 text-sm font-bold text-sky-950">
-            <p>• Gồm <strong>9 câu chọn lọc</strong> (3 Toán · 3 Tiếng Việt · 3 Tiếng Anh) từ Cơ bản đến Vận dụng.</p>
-            <p>• Không tạo áp lực thời gian — hoàn thành sẽ nhận <strong>Báo cáo năng lực 3 môn</strong>, <strong>Xem lại giải thích</strong> và <strong>Giấy khen PNG</strong>!</p>
+            {hubTab === 'placement' ? (
+              <>
+                <p>• Gồm <strong>9 câu chọn lọc</strong> (3 Toán · 3 Tiếng Việt · 3 Tiếng Anh) từ Cơ bản đến Vận dụng.</p>
+                <p>• Không áp lực đồng hồ — kết quả lưu trực tiếp thành <strong>Biểu đồ 3 môn ở Góc Phụ Huynh</strong> + <strong>Giấy khen PNG</strong>!</p>
+              </>
+            ) : (
+              <>
+                <p>• Đề thi chính thức gồm <strong>15 câu</strong> ({scopeLabel} · {termMeta.shortLabel} Lớp {grade}), thời gian làm bài <strong>15 phút</strong>.</p>
+                <p>• Chấm theo <strong>thang điểm 10 chuẩn tiểu học</strong>, lưu bảng điểm Học kỳ cho bố mẹ và cấp <strong>Giấy Khen Học Kỳ PNG</strong>!</p>
+              </>
+            )}
           </div>
 
           <button
@@ -265,7 +573,11 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
             onClick={() => startTest(attemptSeed)}
             className="mc-btn mc-btn-emerald w-full py-4 text-base inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            {questions.length === 0 ? 'Đang tải bộ đề…' : 'Bắt đầu kiểm tra 9 câu'}
+            {questions.length === 0
+              ? 'Đang tải bộ đề…'
+              : hubTab === 'placement'
+              ? 'Bắt đầu kiểm tra 9 câu'
+              : `Bắt đầu ${termMeta.shortLabel} (15 câu · 15 phút)`}
             <ArrowRight className="w-5 h-5" />
           </button>
         </div>
@@ -371,43 +683,56 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
               {levelSummary.badge}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
-              Kết quả: {totalScore} / {questions.length} câu đúng
-            </h2>
+            {hubTab === 'semester_exam' ? (
+              <>
+                <h2 className="text-3xl sm:text-4xl font-black text-rose-600">
+                  Điểm số: {tenPointScore} / 10
+                </h2>
+                <p className="text-xs sm:text-sm font-extrabold text-slate-500">
+                  Đúng {totalScore} / {questions.length} câu · {termMeta.label} ({scopeLabel}) · Lớp {grade}
+                </p>
+              </>
+            ) : (
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-800">
+                Kết quả: {totalScore} / {questions.length} câu đúng
+              </h2>
+            )}
             <p className="text-sm font-bold text-slate-600 leading-relaxed max-w-lg mx-auto">
               {levelSummary.advice}
             </p>
           </div>
 
-          {/* 3-Subject Breakdown */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {(['math', 'vietnamese', 'english'] as SubjectId[]).map((sid) => {
-              const meta = SUBJECTS[sid];
-              const st = breakdown[sid];
-              const pct = Math.round((st.correct / Math.max(1, st.total)) * 100);
-              const tag = pct >= 90 ? 'Rất vững' : pct >= 60 ? 'Khá tốt' : 'Nên củng cố';
+          {/* 3-Subject Breakdown (when multi-subject) */}
+          {(hubTab === 'placement' || examScope === 'all') && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {(['math', 'vietnamese', 'english'] as SubjectId[]).map((sid) => {
+                const meta = SUBJECTS[sid];
+                const st = breakdown[sid];
+                const pct = Math.round((st.correct / Math.max(1, st.total)) * 100);
+                const tag = pct >= 90 ? 'Rất vững' : pct >= 60 ? 'Khá tốt' : 'Nên củng cố';
 
-              return (
-                <div key={sid} className={`p-4 rounded-2xl border-2 ${meta.accentBg} ${meta.accentBorder} space-y-2`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-slate-800 text-sm">
-                      {meta.emoji} {meta.shortName}
-                    </span>
-                    <span className="font-black text-sm text-slate-800">
-                      {st.correct}/{st.total}
-                    </span>
+                return (
+                  <div key={sid} className={`p-4 rounded-2xl border-2 ${meta.accentBg} ${meta.accentBorder} space-y-2`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-slate-800 text-sm whitespace-nowrap">
+                        {meta.emoji} {meta.shortName}
+                      </span>
+                      <span className="font-black text-sm text-slate-800">
+                        {st.correct}/{st.total}
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-white overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        style={{ width: `${Math.max(12, pct)}%` }}
+                      />
+                    </div>
+                    <p className="text-xs font-extrabold text-slate-600">{tag} ({pct}%)</p>
                   </div>
-                  <div className="w-full h-2.5 rounded-full bg-white overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-all"
-                      style={{ width: `${Math.max(12, pct)}%` }}
-                    />
-                  </div>
-                  <p className="text-xs font-extrabold text-slate-600">{tag} ({pct}%)</p>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Collapsible Question-by-Question Review & Explanations */}
           <div className="rounded-2xl border-2 border-slate-200 bg-slate-50 overflow-hidden">
@@ -435,7 +760,10 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
                         {isOk ? '✅' : '❌'} Câu {qIdx + 1} ({SUBJECTS[q.subject].shortName}): {q.prompt}
                       </p>
                       <p className="font-bold text-slate-600">
-                        Bé chọn: <strong className={isOk ? 'text-emerald-700' : 'text-rose-700'}>{ans?.chosen || '(chưa chọn)'}</strong>
+                        Bé chọn:{' '}
+                        <strong className={isOk ? 'text-emerald-700' : 'text-rose-700'}>
+                          {ans?.chosen || '(hết giờ)'}
+                        </strong>
                         {!isOk && (
                           <>
                             {' · '}Đáp án đúng: <strong className="text-emerald-700">{q.correctAnswer}</strong>
@@ -458,22 +786,35 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
               onClick={() =>
                 onOpenCertificate(
                   levelSummary.certTitle,
-                  `Đạt ${totalScore}/${questions.length} câu Kiểm tra Đầu vào 3 môn Lớp ${grade}`,
+                  hubTab === 'semester_exam'
+                    ? `Đạt ${tenPointScore}/10 điểm (${totalScore}/${questions.length} câu đúng) tại ${termMeta.label} (${scopeLabel}) Lớp ${grade}.`
+                    : `Đạt ${totalScore}/${questions.length} câu Kiểm tra Đầu vào 3 môn Lớp ${grade}.`,
+                  levelSummary.certBadge,
                   grade
                 )
               }
               className="mc-btn mc-btn-gold flex-1 py-3.5 px-4 text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <Award className="w-5 h-5" />
-              Nhận Giấy Khen PNG
+              {hubTab === 'semester_exam' ? 'Nhận Giấy Khen Học Kỳ' : 'Nhận Giấy Khen PNG'}
             </button>
             <button
               type="button"
-              onClick={() => onJumpToSubject(grade, weakestSubject)}
+              onClick={() =>
+                onJumpToSubject(
+                  grade,
+                  hubTab === 'semester_exam' && examScope !== 'all' ? examScope : weakestSubject
+                )
+              }
               className="mc-btn mc-btn-emerald flex-1 py-3.5 px-4 text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <CheckCircle2 className="w-5 h-5" />
-              Luyện ngay {SUBJECTS[weakestSubject].name}
+              Luyện ngay{' '}
+              {
+                SUBJECTS[
+                  hubTab === 'semester_exam' && examScope !== 'all' ? examScope : weakestSubject
+                ].name
+              }
             </button>
           </div>
 

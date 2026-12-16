@@ -215,3 +215,82 @@ export function buildWeeklyArenaTest(grade: Grade, weekKey: string): DiagnosticQ
 
   return out;
 }
+
+export type ExamTermId = 'mid-hk1' | 'final-hk1' | 'mid-hk2' | 'final-hk2';
+export type ExamSubjectScope = SubjectId | 'all';
+
+export interface ExamTermMeta {
+  id: ExamTermId;
+  label: string;
+  shortLabel: string;
+  semester: 1 | 2;
+  stageRange: [number, number];
+}
+
+export const EXAM_TERMS: ExamTermMeta[] = [
+  { id: 'mid-hk1', label: 'Đề thi Giữa Học Kỳ 1', shortLabel: 'Giữa HK1', semester: 1, stageRange: [1, 26] },
+  { id: 'final-hk1', label: 'Đề thi Cuối Học Kỳ 1', shortLabel: 'Cuối HK1', semester: 1, stageRange: [6, 50] },
+  { id: 'mid-hk2', label: 'Đề thi Giữa Học Kỳ 2', shortLabel: 'Giữa HK2', semester: 2, stageRange: [51, 76] },
+  { id: 'final-hk2', label: 'Đề thi Cuối Học Kỳ 2', shortLabel: 'Cuối HK2', semester: 2, stageRange: [56, 99] },
+];
+
+/**
+ * 15-question Semester Exam (Giữa HK1 / Cuối HK1 / Giữa HK2 / Cuối HK2)
+ * covering either a single subject (15 questions) or all 3 subjects (5 Math + 5 VN + 5 EN),
+ * graded on the Vietnamese 10-point scale with template deduplication.
+ */
+export function buildSemesterExam(
+  grade: Grade,
+  scope: ExamSubjectScope,
+  termId: ExamTermId,
+  attemptSeed = 0
+): DiagnosticQuestion[] {
+  const term = EXAM_TERMS.find((t) => t.id === termId) || EXAM_TERMS[0];
+  const [minStage, maxStage] = term.stageRange;
+  const span = Math.max(6, maxStage - minStage);
+  const seed = hashSeed(`sem-${termId}-g${grade}-${scope}-${attemptSeed}`);
+
+  const subjects: SubjectId[] =
+    scope === 'all'
+      ? [
+          'math', 'math', 'math', 'math', 'math',
+          'vietnamese', 'vietnamese', 'vietnamese', 'vietnamese', 'vietnamese',
+          'english', 'english', 'english', 'english', 'english',
+        ]
+      : Array(15).fill(scope);
+
+  const usedPrompts = new Set<string>();
+  const usedTemplates = new Set<string>();
+  const out: DiagnosticQuestion[] = [];
+
+  subjects.forEach((subj, idx) => {
+    const progressRatio = (idx % (scope === 'all' ? 5 : 15)) / (scope === 'all' ? 4 : 14);
+    const tierLabel: 'Cơ bản' | 'Thông hiểu' | 'Vận dụng' =
+      progressRatio < 0.4 ? 'Cơ bản' : progressRatio < 0.75 ? 'Thông hiểu' : 'Vận dụng';
+
+    const rawStage = Math.round(minStage + progressRatio * span + ((seed + idx * 5) % 4) - 1);
+    let stageNum = Math.min(99, Math.max(1, rawStage));
+    if (stageNum % 5 === 0) stageNum = Math.max(1, stageNum - 1);
+
+    const q = pickChoiceQuestion(
+      grade,
+      subj,
+      stageNum,
+      (seed + idx * 3) % 7,
+      `exam-${termId}-g${grade}-${subj}-${idx}-${attemptSeed}`,
+      usedPrompts,
+      usedTemplates
+    );
+    if (q) {
+      usedPrompts.add(q.prompt);
+      out.push({
+        ...q,
+        id: `exam-${termId}-g${grade}-${subj}-${idx}`,
+        subject: subj,
+        tierLabel,
+      });
+    }
+  });
+
+  return out;
+}

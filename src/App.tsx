@@ -3,6 +3,7 @@ import {
   Brain,
   Calculator,
   Dices,
+  Download,
   FileCheck2,
   Flame,
   Gamepad2,
@@ -44,6 +45,7 @@ const PlacementTestModal = lazy(() => import('./components/PlacementTestModal').
 const DictationStoryStudio = lazy(() => import('./components/DictationStoryStudio').then(m => ({default: m.DictationStoryStudio})));
 const WeeklyArena = lazy(() => import('./components/WeeklyArena').then(m => ({default: m.WeeklyArena})));
 const CertificateModal = lazy(() => import('./components/CertificateModal').then(m => ({default: m.CertificateModal})));
+const PwaInstallModal = lazy(() => import('./components/PwaInstallModal').then(m => ({default: m.PwaInstallModal})));
 import type { StudioMode } from './components/DictationStoryStudio';
 import { isSoundEnabled, playClickSound, playSuccessFanfare, setSoundEnabled } from './utils/sound';
 
@@ -77,6 +79,7 @@ export function App() {
   const [showEyeBreak, setShowEyeBreak] = useState(false);
   const [showBubbleGame, setShowBubbleGame] = useState(false);
   const [showPetRoom, setShowPetRoom] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState(false);
   const [activeFeature, setActiveFeature] = useState<null | 'placement' | StudioMode | 'arena'>(null);
   const [certificateData, setCertificateData] = useState<null | {
     title: string;
@@ -88,6 +91,12 @@ export function App() {
   const [confettiActive, setConfettiActive] = useState(false);
   const [reviewLocked, setReviewLocked] = useState(false);
   const [pendingLeaveAction, setPendingLeaveAction] = useState<null | { label: string; run: () => void }>(null);
+  const mainViewportRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    mainViewportRef.current?.scrollTo({ top: 0 });
+  }, [activeTab, activeFeature, Boolean(activeLesson), showBubbleGame, user?.activeProfileId]);
 
   function guardedLeave(label: string, action: () => void) {
     const leave = () => { if (user) forgetActiveStage(user.activeProfileId); action(); };
@@ -516,27 +525,28 @@ export function App() {
               </div>
             </div>
 
-            {/* Center: Framed Voxel Bim Avatar (Tap to switch child) */}
+            {/* Center: Active Child's Own Avatar + Name Pill (Tap to switch child / Pet Room / Install App) */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setProfileMenuOpen((v) => !v)}
-                className="relative w-12 h-12 rounded-xl bg-[#38BDF8] border-[3px] border-[#facc15] shadow-md flex items-center justify-center cursor-pointer active:scale-95 overflow-visible"
-                style={{ boxShadow: '0 0 0 2px #3c210b, 0 4px 8px rgba(0,0,0,0.4)' }}
+                className="relative h-10 sm:h-11 px-2.5 sm:px-3 rounded-xl bg-gradient-to-b from-[#fff8e7] to-[#fde68a] border-[3px] border-[#4a2c12] shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 overflow-visible"
+                style={{ boxShadow: 'inset 0 2px 0 #ffffff, 0 3px 0 #2a1606' }}
                 title={`${user.childName} (Lớp ${user.grade}) - Bấm để đổi hồ sơ bé`}
               >
-                <img
-                  src="/images/mc-bim-avatar.jpg"
-                  alt={user.childName}
-                  className="w-full h-full object-cover rounded-lg"
-                />
-                {user.accessory && (
-                  <span className="absolute -top-2.5 -right-1.5 text-sm drop-shadow">{user.accessory}</span>
-                )}
+                <span className="relative w-7 h-7 rounded-lg bg-[#38BDF8] border-2 border-[#3c210b] flex items-center justify-center text-base leading-none shrink-0">
+                  <span>{user.avatar || '🐼'}</span>
+                  {user.accessory && (
+                    <span className="absolute -top-2.5 -right-2 text-xs drop-shadow">{user.accessory}</span>
+                  )}
+                </span>
+                <span className="font-black text-xs sm:text-sm text-[#4a2c12] max-w-[82px] sm:max-w-[140px] truncate">
+                  {user.childName}
+                </span>
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-60 bg-[#fff9eb] rounded-xl border-4 border-[#4a2c12] shadow-2xl p-2.5 z-50 space-y-1.5 animate-pop">
+                <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-64 bg-[#fff9eb] rounded-xl border-4 border-[#4a2c12] shadow-2xl p-2.5 z-50 space-y-1.5 animate-pop">
                   <button
                     type="button"
                     onClick={() => {
@@ -547,6 +557,17 @@ export function App() {
                   >
                     <Heart className="w-4 h-4 fill-white" />
                     Vào Phòng Rồng Bim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setShowInstallModal(true);
+                    }}
+                    className="mc-btn mc-btn-diamond w-full py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    Cài App ra màn hình chính
                   </button>
                   <p className="text-[11px] font-black uppercase tracking-wider text-[#7c4d25] text-center pt-1">
                     Hồ sơ các bé ({user.profiles.length})
@@ -602,7 +623,10 @@ export function App() {
         )}
 
         {/* MAIN SCROLLABLE VIEWPORT */}
-        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame && !activeFeature ? 'pb-20 sm:pb-0' : 'pb-28 sm:pb-6'}`}>
+        <main
+          ref={mainViewportRef}
+          className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame && !activeFeature ? 'pb-20 sm:pb-0' : 'pb-28 sm:pb-6'}`}
+        >
           <Suspense
             fallback={
               <div className="min-h-[260px] flex items-center justify-center p-6">
@@ -628,17 +652,11 @@ export function App() {
                   setActiveFeature(null);
                   setActiveTab('map');
                 }}
-                onOpenCertificate={(title, subtitle, g) => openCertificate(title, subtitle, '🎯 KIỂM TRA ĐẦU VÀO', g)}
-                onFinishSave={async ({ grade, score, totalQuestions, durationSeconds }) => {
-                  await handleFeatureReward({
-                    lessonId: `studio-placement-g${grade}`,
-                    lessonTitle: `Kiểm tra đầu vào 3 môn · Lớp ${grade}`,
-                    subject: 'math',
-                    grade,
-                    score,
-                    totalQuestions,
-                    durationSeconds,
-                  });
+                onOpenCertificate={(title, subtitle, badgeText, g) =>
+                  openCertificate(title, subtitle, badgeText || '🎯 KIỂM TRA ĐẦU VÀO', g)
+                }
+                onFinishSave={async (payload) => {
+                  await handleFeatureReward(payload);
                 }}
               />
             </div>
@@ -764,6 +782,7 @@ export function App() {
                 onProfileUpdated={(u) => setUser(u)}
                 onSwitchProfile={handleSwitchProfile}
                 onPreviewEyeBreak={() => setShowEyeBreak(true)}
+                onOpenInstall={() => setShowInstallModal(true)}
               />
             </div>
           )}
@@ -863,6 +882,11 @@ export function App() {
         subtitle={certificateData.subtitle}
         badgeText={certificateData.badgeText}
         onClose={() => setCertificateData(null)}
+      /></Suspense>}
+
+      {showInstallModal && <Suspense fallback={null}><PwaInstallModal
+        open={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
       /></Suspense>}
 
       <EyeCareModal

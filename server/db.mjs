@@ -409,6 +409,29 @@ const schema = `
 
   CREATE INDEX IF NOT EXISTS idx_weekly_arena_board
     ON weekly_arena_scores (week_key, grade, best_score DESC, best_duration_seconds ASC);
+
+  CREATE TABLE IF NOT EXISTS diagnostic_reports (
+    id ${identity},
+    profile_id INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'placement',
+    term_id TEXT NOT NULL DEFAULT 'placement',
+    subject_scope TEXT NOT NULL DEFAULT 'all',
+    grade INTEGER NOT NULL,
+    score INTEGER NOT NULL DEFAULT 0,
+    total_questions INTEGER NOT NULL DEFAULT 9,
+    math_score INTEGER NOT NULL DEFAULT 0,
+    math_total INTEGER NOT NULL DEFAULT 0,
+    vn_score INTEGER NOT NULL DEFAULT 0,
+    vn_total INTEGER NOT NULL DEFAULT 0,
+    en_score INTEGER NOT NULL DEFAULT 0,
+    en_total INTEGER NOT NULL DEFAULT 0,
+    duration_seconds INTEGER NOT NULL DEFAULT 60,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (profile_id) REFERENCES child_profiles(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_diagnostic_reports_profile_time
+    ON diagnostic_reports (profile_id, kind, created_at DESC);
 `;
 
 async function ensureDefaultRewards(db, userId) {

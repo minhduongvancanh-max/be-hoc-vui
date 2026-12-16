@@ -14,6 +14,9 @@ import {
   Users,
   Gift,
   Plus,
+  Target,
+  FileCheck2,
+  Download,
 } from 'lucide-react';
 import { api } from '../api';
 import { AVATAR_CHOICES, GRADE_LABELS, SUBJECTS } from '../data/curriculum';
@@ -35,7 +38,15 @@ interface ParentCornerProps {
   onProfileUpdated: (user: UserProfile) => void;
   onSwitchProfile: (profileId: number) => Promise<void>;
   onPreviewEyeBreak: () => void;
+  onOpenInstall?: () => void;
 }
+
+const EXAM_TERM_NAMES: Record<string, string> = {
+  'mid-hk1': 'Giữa Học Kỳ 1',
+  'final-hk1': 'Cuối Học Kỳ 1',
+  'mid-hk2': 'Giữa Học Kỳ 2',
+  'final-hk2': 'Cuối Học Kỳ 2',
+};
 
 export const ParentCorner: React.FC<ParentCornerProps> = ({
   user,
@@ -44,6 +55,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
   onProfileUpdated,
   onSwitchProfile,
   onPreviewEyeBreak,
+  onOpenInstall,
 }) => {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -247,16 +259,27 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
           </h2>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setUnlocked(false);
-            setPinInput('');
-          }}
-          className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          🔒 Khóa lại
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {onOpenInstall && (
+            <button
+              type="button"
+              onClick={onOpenInstall}
+              className="px-3.5 py-2.5 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 font-extrabold text-xs sm:text-sm hover:bg-sky-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" /> Cài App Fullscreen
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setUnlocked(false);
+              setPinInput('');
+            }}
+            className="px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            🔒 Khóa lại
+          </button>
+        </div>
       </div>
 
       {/* Family Multi-Child Manager */}
@@ -280,7 +303,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {user.profiles.map((p) => {
             const isActive = p.id === user.activeProfileId;
             return (
@@ -414,6 +437,133 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
               </div>
               <p className="text-3xl font-black text-slate-800 mt-2">{summary.user.streakDays} ngày</p>
             </div>
+          </div>
+
+          {/* Placement Test 3-Subject Chart & Semester Exam Scorecard */}
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Target className="w-6 h-6 text-sky-600" />
+                <div>
+                  <h3 className="text-xl font-black text-slate-800">
+                    Đánh giá Năng lực Đầu vào &amp; Điểm Thi Học Kỳ
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-500">
+                    Tự động đồng bộ từ mục “Test &amp; Thi HK” ngoài bản đồ để bố mẹ nắm rõ điểm mạnh &amp; lỗ hổng của con.
+                  </p>
+                </div>
+              </div>
+              {summary.latestPlacement && (
+                <span className="px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-xs font-extrabold self-start">
+                  Test Lớp {summary.latestPlacement.grade} · {summary.latestPlacement.score}/
+                  {summary.latestPlacement.totalQuestions} câu đúng
+                </span>
+              )}
+            </div>
+
+            {summary.latestPlacement ? (
+              (() => {
+                const pl = summary.latestPlacement;
+                const rows: { sid: SubjectId; score: number; total: number }[] = [
+                  { sid: 'math', score: pl.mathScore, total: Math.max(1, pl.mathTotal) },
+                  { sid: 'vietnamese', score: pl.vnScore, total: Math.max(1, pl.vnTotal) },
+                  { sid: 'english', score: pl.enScore, total: Math.max(1, pl.enTotal) },
+                ];
+                const weakest = rows.reduce((w, cur) =>
+                  cur.score / cur.total < w.score / w.total ? cur : w
+                );
+                return (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                      {rows.map((r) => {
+                        const meta = SUBJECTS[r.sid];
+                        const pct = Math.round((r.score / r.total) * 100);
+                        const levelTag =
+                          pct >= 85 ? 'Rất vững' : pct >= 60 ? 'Đạt chuẩn' : 'Cần củng cố thêm';
+                        return (
+                          <div
+                            key={r.sid}
+                            className={`p-4 rounded-2xl border ${meta.accentBg} ${meta.accentBorder} space-y-2`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-black text-slate-800 text-sm">
+                                {meta.emoji} {meta.name}
+                              </span>
+                              <span className="font-black text-sm text-slate-800">
+                                {r.score}/{r.total} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="w-full h-2.5 rounded-full bg-white/90 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  pct >= 85
+                                    ? 'bg-emerald-500'
+                                    : pct >= 60
+                                    ? 'bg-amber-500'
+                                    : 'bg-rose-500'
+                                }`}
+                                style={{ width: `${Math.max(12, pct)}%` }}
+                              />
+                            </div>
+                            <p className="text-xs font-extrabold text-slate-600">{levelTag}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold text-sky-900 bg-sky-50 border border-sky-100 rounded-2xl px-4 py-2.5">
+                      💡 Gợi ý lộ trình: Nên ưu tiên cho bé luyện thêm môn{' '}
+                      <strong>{SUBJECTS[weakest.sid].name}</strong> (Lớp {pl.grade}) mỗi ngày 10–15 phút.
+                    </p>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-xs sm:text-sm font-bold text-slate-600">
+                🎯 Bé chưa làm bài <strong>Test đầu vào 5 phút</strong>. Bố mẹ có thể mở tab <strong>Bản đồ → Test &amp; Thi HK</strong> để đo nhanh năng lực 3 môn cho con nhé!
+              </div>
+            )}
+
+            {summary.semesterExams && summary.semesterExams.length > 0 && (
+              <div className="space-y-2.5 pt-1">
+                <h4 className="text-sm font-black text-slate-700 flex items-center gap-1.5">
+                  <FileCheck2 className="w-4 h-4 text-amber-600" />
+                  Bảng điểm Đề thi Học kỳ gần đây:
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {summary.semesterExams.map((ex) => {
+                    const tenPt =
+                      Math.round((ex.score / Math.max(1, ex.totalQuestions)) * 100) / 10;
+                    const scopeName =
+                      ex.subjectScope === 'all'
+                        ? 'Tổng hợp 3 môn'
+                        : SUBJECTS[ex.subjectScope]?.shortName || 'Tổng hợp';
+                    const termLabel = EXAM_TERM_NAMES[ex.termId] || ex.termId;
+                    const dt = new Date(ex.createdAt).toLocaleDateString('vi-VN', {
+                      day: '2-digit',
+                      month: '2-digit',
+                    });
+                    return (
+                      <div
+                        key={ex.id}
+                        className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-black text-slate-800 text-xs sm:text-sm truncate">
+                            {termLabel} · Lớp {ex.grade}
+                          </p>
+                          <p className="text-[11px] font-bold text-slate-500">
+                            {scopeName} · {ex.score}/{ex.totalQuestions} câu · {dt}
+                          </p>
+                        </div>
+                        <span className="px-3 py-1 rounded-xl bg-white border-2 border-amber-400 text-rose-600 font-black text-sm shrink-0">
+                          {tenPt}/10
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Subject breakdown */}

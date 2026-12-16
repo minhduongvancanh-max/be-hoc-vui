@@ -305,4 +305,25 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+
+  saveDiagnosticReport(payload: {
+    kind: 'placement' | 'semester_exam';
+    termId: string;
+    subjectScope: SubjectId | 'all';
+    grade: Grade;
+    score: number;
+    totalQuestions: number;
+    mathScore: number;
+    mathTotal: number;
+    vnScore: number;
+    vnTotal: number;
+    enScore: number;
+    enTotal: number;
+    durationSeconds: number;
+  }) {
+    return request<{ ok: boolean }>('/api/diagnostics/save', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };
