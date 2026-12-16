@@ -1,4 +1,4 @@
-// Reliable natural TTS player (uses /api/tts MP3 first, falls back to Web Speech API)
+// Reliable natural TTS player (uses Microsoft Neural /api/tts MP3 first, falls back to Vietnamese browser voice)
 let currentAudio: HTMLAudioElement | null = null;
 let currentOnEnd: (() => void) | null = null;
 
@@ -44,7 +44,7 @@ export function stopSpeaking() {
   }
 }
 
-function splitChunks(text: string, maxLen = 175): string[] {
+function splitChunks(text: string, maxLen = 360): string[] {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return [clean];
   const parts = clean.split(/(?<=[.?!,;:])\s+/);
@@ -62,6 +62,29 @@ function splitChunks(text: string, maxLen = 175): string[] {
   return chunks.length ? chunks : [clean.slice(0, maxLen)];
 }
 
+function pickBestBrowserVoice(lang: 'vi-VN' | 'en-US'): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const prefix = lang.slice(0, 2).toLowerCase();
+  const candidates = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+  if (candidates.length === 0) return null;
+
+  if (prefix === 'vi') {
+    const preferred = ['hoaimy', 'namminh', 'google tiếng việt', 'linh', 'an'];
+    for (const kw of preferred) {
+      const hit = candidates.find((v) => v.name.toLowerCase().includes(kw));
+      if (hit) return hit;
+    }
+  } else {
+    const preferred = ['ana', 'jenny', 'aria', 'samantha', 'google us english'];
+    for (const kw of preferred) {
+      const hit = candidates.find((v) => v.name.toLowerCase().includes(kw));
+      if (hit) return hit;
+    }
+  }
+  return candidates[0];
+}
+
 function fallbackBrowserSpeak(
   text: string,
   lang: 'vi-VN' | 'en-US',
@@ -73,14 +96,18 @@ function fallbackBrowserSpeak(
     return;
   }
   window.speechSynthesis.cancel();
-  // Delay 60ms after cancel() to avoid Chrome's well-known silent-speak bug
+  // Delay 60ms after cancel() to avoid Chrome's silent-speak bug
   window.setTimeout(() => {
+    const matched = pickBestBrowserVoice(lang);
+    // Avoid reading Vietnamese with an English system voice (sounds badly mispronounced)
+    if (lang.startsWith('vi') && !matched) {
+      currentOnEnd = null;
+      options?.onEnd?.();
+      return;
+    }
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang;
     utter.rate = rate;
-    const voices = window.speechSynthesis.getVoices();
-    const prefix = lang.slice(0, 2).toLowerCase();
-    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
     if (matched) utter.voice = matched;
     utter.onstart = () => options?.onStart?.();
     utter.onend = () => {
@@ -99,41 +126,112 @@ export function normalizeSpeechText(
   text: string,
   lang: 'vi-VN' | 'en-US' = 'vi-VN'
 ): string {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  // Strip emoji, decorative symbols, and markdown asterisks
+  let clean = String(text || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, ' ')
+    .replace(/[•·→←↔★☆✓✗✕]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
   if (!clean) return '';
-  if (lang.startsWith('en')) return clean;
+  if (lang.startsWith('en')) {
+    return clean.replace(/_{2,}/g, ' blank ').replace(/\s+/g, ' ').trim();
+  }
 
   let out = clean;
 
-  // 1. Protect range phrases like "Lớp 1–5", "Ải 1-5", "Chặng 1–3" so they are never read as subtraction
+  // 1. Join space-separated thousands so "32 000" is read as "ba mươi hai nghìn" instead of "ba mươi hai, không không không"
+  out = out.replace(/\b(\d{1,3})\s+(\d{3})(?:\s+(\d{3}))?\b/g, (_m, a, b, c) =>
+    c ? `${a}${b}${c}` : `${a}${b}`
+  );
+
+  // 2. Roman numerals for centuries (e.g. "thế kỷ XXI")
+  out = out
+    .replace(/thế kỷ\s+XXII\b/gi, 'thế kỷ 22')
+    .replace(/thế kỷ\s+XXI\b/gi, 'thế kỷ 21')
+    .replace(/thế kỷ\s+XX\b/gi, 'thế kỷ 20')
+    .replace(/thế kỷ\s+XIX\b/gi, 'thế kỷ 19');
+
+  // 3. Vietnamese spelling letter pairs so letters are pronounced in proper Vietnamese phonics (not English alphabet)
+  out = out
+    .replace(/c\s*\/\s*k/gi, 'cờ hay ca')
+    .replace(/g\s*\/\s*gh/gi, 'gờ đơn hay gờ ghép')
+    .replace(/ng\s*\/\s*ngh/gi, 'ngờ đơn hay ngờ ghép')
+    .replace(/s\s*\/\s*x/gi, 'sờ nặng hay xờ nhẹ')
+    .replace(/l\s*\/\s*n/gi, 'lờ hay nờ')
+    .replace(/ch\s*\/\s*tr/gi, 'chờ nhẹ hay trờ nặng')
+    .replace(/Điền\s+"g"\s+hay\s+"gh"/gi, 'Điền gờ đơn hay gờ ghép')
+    .replace(/Điền\s+"ng"\s+hay\s+"ngh"/gi, 'Điền ngờ đơn hay ngờ ghép')
+    .replace(/Điền\s+"c"\s+hay\s+"k"/gi, 'Điền cờ hay ca')
+    .replace(/Điền\s+"l"\s+hay\s+"n"/gi, 'Điền lờ hay nờ')
+    .replace(/Điền\s+"s"\s+hay\s+"x"/gi, 'Điền sờ nặng hay xờ nhẹ')
+    .replace(/Điền\s+"ch"\s+hay\s+"tr"/gi, 'Điền chờ nhẹ hay trờ nặng');
+
+  // Remove tone symbol hints in parentheses like (´), (ˀ), (?), (!)
+  out = out.replace(/\([´`ˀ˜.?!"\s]{1,4}\)/g, '');
+
+  // 4. Protect range phrases like "Lớp 1–5", "Ải 1-5", "Chặng 1–3"
   out = out.replace(
     /(^|[^\p{L}])(Lớp|Ải|Chặng|Bài|Câu|Tầng|Mốc|Chương|Phần|Tuần|Ngày|Tháng)\s+(\d+)\s*[-–—−]\s*(\d+)\b/giu,
     '$1$2 $3 đến $4'
   );
 
-  // 2. Unicode minus and subtraction between math operands (numbers, parentheses, ?, ..., x/y)
+  // 5. Measurement units (before fractions & operators so km/giờ is handled cleanly)
+  out = out
+    .replace(/km\s*\/\s*(?:giờ|h)\b/gi, 'ki-lô-mét trên giờ')
+    .replace(/m\s*\/\s*(?:giây|phút)\b/gi, (m) =>
+      m.toLowerCase().includes('giây') ? 'mét trên giây' : 'mét trên phút'
+    )
+    .replace(/cm²|cm2\b/gi, 'xăng-ti-mét vuông')
+    .replace(/dm²|dm2\b/gi, 'đề-xi-mét vuông')
+    .replace(/mm²|mm2\b/gi, 'mi-li-mét vuông')
+    .replace(/km²|km2\b/gi, 'ki-lô-mét vuông')
+    .replace(/\bm²\b|\bm2\b/gi, 'mét vuông')
+    .replace(/cm³|cm3\b/gi, 'xăng-ti-mét khối')
+    .replace(/dm³|dm3\b/gi, 'đề-xi-mét khối')
+    .replace(/\bm³\b|\bm3\b/gi, 'mét khối')
+    .replace(/(\d)\s*cm\b/gi, '$1 xăng-ti-mét')
+    .replace(/(\d)\s*dm\b/gi, '$1 đề-xi-mét')
+    .replace(/(\d)\s*mm\b/gi, '$1 mi-li-mét')
+    .replace(/(\d)\s*km\b/gi, '$1 ki-lô-mét')
+    .replace(/(\d)\s*kg\b/gi, '$1 ki-lô-gam')
+    .replace(/(\d)\s*m\b(?![a-zà-ỹ])/gi, '$1 mét')
+    .replace(/(\d)\s*g\b(?![a-zà-ỹ])/gi, '$1 gam');
+
+  // 6. Fractions like "1/3", "15/16" -> "1 phần 3", "15 phần 16"
+  out = out.replace(/\b(\d+)\s*\/\s*(\d+)\b/g, '$1 phần $2');
+
+  // 7. Vietnamese decimals like "12,45" -> "12 phẩy 45"
+  out = out.replace(/(\d),(\d)/g, '$1 phẩy $2');
+
+  // 8. Blanks and boxes
+  out = out.replace(/□/g, ' ô trống ');
+  out = out.replace(/=\s*(?:\?|\.{2,}|_{2,})/g, ' bằng mấy');
+  out = out.replace(/_{2,}/g, ' chỗ chấm ');
+  out = out.replace(/\.{3,}/g, ' chỗ chấm ');
+
+  // 9. Unicode minus and subtraction between math operands
   out = out.replace(/−/g, ' trừ ');
-  const subPattern = /(\d+|\)|\?|\.{2,}|\b[xy]\b)\s*-\s*(\d+|\(|\?|\.{2,}|\b[xy]\b)/gi;
+  const subPattern = /(\d+|\)|ô trống|chỗ chấm|\?|\b[xy]\b)\s*-\s*(\d+|\(|ô trống|chỗ chấm|\?|\b[xy]\b)/gi;
   out = out.replace(subPattern, '$1 trừ $2');
-  // Run twice to cover chained subtractions like "15 - 7 - 2"
   out = out.replace(subPattern, '$1 trừ $2');
 
-  // 3. Other math operators
+  // 10. Other math operators
   out = out.replace(/\+/g, ' cộng ');
   out = out.replace(/×/g, ' nhân ');
   out = out.replace(/(\d+|\)|\b[xy]\b)\s*\*\s*(\d+|\(|\b[xy]\b)/gi, '$1 nhân $2');
   out = out.replace(/÷/g, ' chia ');
   out = out.replace(/(\d+|\)|\b[xy]\b)\s*:\s*(\d+|\(|\b[xy]\b)/gi, '$1 chia $2');
 
-  // 4. Comparisons and equality
+  // 11. Comparisons and equality
   out = out.replace(/≥|>=/g, ' lớn hơn hoặc bằng ');
   out = out.replace(/≤|<=/g, ' bé hơn hoặc bằng ');
   out = out.replace(/>/g, ' lớn hơn ');
   out = out.replace(/</g, ' bé hơn ');
-  out = out.replace(/=\s*(?:\?|\.{2,})/g, ' bằng mấy');
   out = out.replace(/=/g, ' bằng ');
 
-  // 5. Percent
+  // 12. Percent
   out = out.replace(/(\d+)\s*%/g, '$1 phần trăm');
 
   return out.replace(/\s+/g, ' ').trim();
@@ -151,7 +249,8 @@ export async function speakText(
   stopSpeaking();
 
   const shortLang = lang.startsWith('en') ? 'en' : 'vi';
-  const chunks = splitChunks(normalized, 175);
+  const isSlow = rate < 0.8;
+  const chunks = splitChunks(normalized, 360);
   currentOnEnd = options?.onEnd || null;
 
   const playChunk = (index: number) => {
@@ -162,9 +261,12 @@ export async function speakText(
       cb?.();
       return;
     }
-    const url = `/api/tts?lang=${shortLang}&v=2&q=${encodeURIComponent(chunks[index])}`;
+    const url = `/api/tts?lang=${shortLang}&slow=${isSlow ? '1' : '0'}&v=3&q=${encodeURIComponent(
+      chunks[index]
+    )}`;
     const audio = new Audio(url);
-    audio.playbackRate = Math.min(1.5, Math.max(0.6, rate));
+    // Keep playbackRate at 1.0 because Neural TTS already synthesizes natural slow speech without pitch distortion
+    audio.playbackRate = 1.0;
     currentAudio = audio;
 
     if (index === 0) {
