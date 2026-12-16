@@ -169,9 +169,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                     idx === 4 ? 'col-span-2' : ''
                   } py-2.5 px-3 text-left flex items-center justify-between gap-2 cursor-pointer`}
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex items-center gap-1.5 shrink-0">
                     <span className="text-xl leading-none">{portal.emoji}</span>
-                    <span className="text-base font-black leading-tight">Lớp {portal.grade}</span>
+                    <span className="text-sm sm:text-base font-black leading-tight whitespace-nowrap">Lớp {portal.grade}</span>
                   </span>
                   <span className="text-[10px] font-extrabold opacity-90">{portal.tagline}</span>
                 </button>
@@ -198,7 +198,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
 
         {/* Slide-up Auth Modal */}
         {showAuthModal && (
-          <div className="absolute inset-0 z-30 bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-5 animate-pop">
+          <div className="absolute inset-0 z-30 bg-slate-900/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-5 animate-pop">
             <div className="w-full bg-white rounded-[2rem] border-4 border-pink-200 shadow-2xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto relative">
               <button
                 type="button"

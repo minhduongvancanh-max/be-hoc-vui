@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -152,6 +152,13 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
   const [grade, setGrade] = useState<Grade>(initialGrade);
   const [mode, setMode] = useState<StudioMode>(initialMode);
   const [celebrate, setCelebrate] = useState(false);
+  const topRef = useRef<HTMLDivElement | null>(null);
+
+  function scrollToStudioTop() {
+    window.requestAnimationFrame(() => {
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 
   // Audio playback state (enables live highlight + Stop button)
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -417,7 +424,7 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
   const dictDoneStars = progressMap[`studio-dictation-g${grade}`]?.stars ?? 0;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 animate-pop">
+    <div ref={topRef} className="max-w-3xl mx-auto space-y-4 pb-6 animate-pop">
       <ConfettiBurst active={celebrate} />
 
       {/* Top Bar */}
@@ -455,8 +462,10 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
         <button
           type="button"
           onClick={() => setMode('dictation')}
-          className={`py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-            mode === 'dictation' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+          className={`py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all border-2 ${
+            mode === 'dictation'
+              ? 'bg-amber-500 border-amber-700 text-white shadow-sm'
+              : 'bg-transparent border-transparent text-slate-600 hover:bg-amber-50/70'
           }`}
         >
           <PenLine className="w-4 h-4 shrink-0" />
@@ -466,8 +475,10 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
         <button
           type="button"
           onClick={() => setMode('story')}
-          className={`py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-            mode === 'story' ? 'bg-sky-500 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+          className={`py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all border-2 ${
+            mode === 'story'
+              ? 'bg-sky-500 border-sky-700 text-white shadow-sm'
+              : 'bg-transparent border-transparent text-slate-600 hover:bg-sky-50/70'
           }`}
         >
           <BookOpen className="w-4 h-4 shrink-0" />
@@ -477,8 +488,10 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
         <button
           type="button"
           onClick={() => setMode('listening')}
-          className={`py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-            mode === 'listening' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+          className={`py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all border-2 ${
+            mode === 'listening'
+              ? 'bg-emerald-500 border-emerald-700 text-white shadow-sm'
+              : 'bg-transparent border-transparent text-slate-600 hover:bg-emerald-50/70'
           }`}
         >
           <Headphones className="w-4 h-4 shrink-0" />
@@ -948,10 +961,11 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                       setStoryIdx((i) => (i + 1) % stories.length);
                       setStoryAnswers({});
                       setStorySaved(false);
+                      scrollToStudioTop();
                     }}
                     className="mc-btn mc-btn-diamond px-4 py-2 text-xs cursor-pointer"
                   >
-                    Đọc truyện khác →
+                    {storyIdx + 1 < stories.length ? 'Đọc truyện tiếp theo →' : '← Đọc lại Truyện 1'}
                   </button>
                 )}
               </div>
@@ -1195,10 +1209,11 @@ export const DictationStoryStudio: React.FC<DictationStoryStudioProps> = ({
                       setShowTranscript(false);
                       setListenAnswers({});
                       setListenSaved(false);
+                      scrollToStudioTop();
                     }}
                     className="mc-btn mc-btn-emerald px-4 py-2 text-xs cursor-pointer"
                   >
-                    Nghe hội thoại tiếp theo →
+                    {dialogueIdx + 1 < dialogues.length ? 'Nghe hội thoại tiếp theo →' : '← Nghe lại Hội thoại 1'}
                   </button>
                 )}
               </div>

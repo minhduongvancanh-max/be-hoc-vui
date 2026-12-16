@@ -51,27 +51,44 @@ function isStandaloneChoiceQuestion(q: Question): boolean {
   return true;
 }
 
+/** Normalize question prompt into a structural template so we avoid repetitive back-to-back templates. */
+function getTemplateSignature(prompt: string): string {
+  return prompt
+    .toLowerCase()
+    .replace(/"[^"]*"/g, '"*"')
+    .replace(/'[^']*'/g, "'*'")
+    .replace(/\d+(?:[.,/]\d+)?/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 48);
+}
+
 function pickChoiceQuestion(
   grade: Grade,
   subject: SubjectId,
   stageNum: number,
   pickIdx: number,
   seedSalt: string,
-  excludePrompts?: Set<string>
+  excludePrompts?: Set<string>,
+  excludeTemplates?: Set<string>
 ): Question | null {
   const stages = journey(grade, subject, 100);
   const candidates = [
     stageNum,
     stageNum + 1,
     stageNum - 1,
-    stageNum + 2,
     stageNum + 3,
+    stageNum + 7,
+    stageNum - 4,
     3,
     18,
     31,
-    52,
+    47,
     66,
+    82,
   ].filter((n) => n >= 1 && n <= 100);
+
+  let fallbackCandidate: Question | null = null;
 
   for (const num of candidates) {
     const st = stages.find((s) => s.number === num && s.activity === 'lesson');
@@ -80,13 +97,30 @@ function pickChoiceQuestion(
     const standalone = lesson.questions.filter(
       (q) => isStandaloneChoiceQuestion(q) && (!excludePrompts || !excludePrompts.has(q.prompt))
     );
-    if (standalone.length > 0) {
-      const picked = standalone[pickIdx % standalone.length];
-      return {
-        ...picked,
-        options: picked.options ? seededShuffle(picked.options, `${seedSalt}-${picked.id}`) : picked.options,
-      };
+    if (standalone.length === 0) continue;
+
+    // Prefer a question whose structural template hasn't appeared yet in this test
+    for (let offset = 0; offset < standalone.length; offset++) {
+      const picked = standalone[(pickIdx + offset) % standalone.length];
+      const sig = getTemplateSignature(picked.prompt);
+      if (!fallbackCandidate) fallbackCandidate = picked;
+      if (!excludeTemplates || !excludeTemplates.has(sig)) {
+        excludeTemplates?.add(sig);
+        return {
+          ...picked,
+          options: picked.options ? seededShuffle(picked.options, `${seedSalt}-${picked.id}`) : picked.options,
+        };
+      }
     }
+  }
+
+  if (fallbackCandidate) {
+    return {
+      ...fallbackCandidate,
+      options: fallbackCandidate.options
+        ? seededShuffle(fallbackCandidate.options, `${seedSalt}-${fallbackCandidate.id}`)
+        : fallbackCandidate.options,
+    };
   }
   return null;
 }
@@ -104,6 +138,7 @@ export function buildPlacementTest(grade: Grade, attemptSeed = 0): DiagnosticQue
   ];
 
   const usedPrompts = new Set<string>();
+  const usedTemplates = new Set<string>();
   const out: DiagnosticQuestion[] = [];
   for (const subj of subjects) {
     tierStages.forEach((tier, tIdx) => {
@@ -113,7 +148,8 @@ export function buildPlacementTest(grade: Grade, attemptSeed = 0): DiagnosticQue
         tier.stageNum,
         tIdx + grade + attemptSeed,
         `place-g${grade}-${subj}-${tIdx}-${attemptSeed}`,
-        usedPrompts
+        usedPrompts,
+        usedTemplates
       );
       if (q) {
         usedPrompts.add(q.prompt);
@@ -149,6 +185,7 @@ export function buildWeeklyArenaTest(grade: Grade, weekKey: string): DiagnosticQ
   ];
 
   const usedPrompts = new Set<string>();
+  const usedTemplates = new Set<string>();
   const out: DiagnosticQuestion[] = [];
 
   plan.forEach((slot, idx) => {
@@ -162,7 +199,8 @@ export function buildWeeklyArenaTest(grade: Grade, weekKey: string): DiagnosticQ
       stageNum,
       (seed + idx) % 5,
       `arena-${weekKey}-g${grade}-${idx}`,
-      usedPrompts
+      usedPrompts,
+      usedTemplates
     );
     if (q) {
       usedPrompts.add(q.prompt);

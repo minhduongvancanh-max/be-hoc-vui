@@ -203,10 +203,14 @@ export function normalizeSpeechText(
   // Remove tone symbol hints in parentheses like (´), (ˀ), (?), (!)
   out = out.replace(/\([´`ˀ˜.?!"\s]{1,4}\)/g, '');
 
-  // 4. Protect range phrases like "Lớp 1–5", "Ải 1-5", "Chặng 1–3"
+  // 4. Protect range phrases like "Lớp 1–5", "Ải 1-5", "2-3 chữ số", "5-10 phút"
   out = out.replace(
     /(^|[^\p{L}])(Lớp|Ải|Chặng|Bài|Câu|Tầng|Mốc|Chương|Phần|Tuần|Ngày|Tháng)\s+(\d+)\s*[-–—−]\s*(\d+)\b/giu,
     '$1$2 $3 đến $4'
+  );
+  out = out.replace(
+    /\b(\d+)\s*[-–—−]\s*(\d+)\s+(chữ số|lần|phút|giây|giờ|ngày|tuần|tháng|năm|câu|bài|bạn|cái|con|quả|quyển|viên|tiếng|từ|đoạn|môn)\b/giu,
+    '$1 đến $2 $3'
   );
 
   // 5. Measurement units (before fractions & operators so km/giờ is handled cleanly)

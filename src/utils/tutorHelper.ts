@@ -215,6 +215,40 @@ export function buildQuickLearnExample(lesson: Lesson): QuickLearnExample {
   }
 
   if (lesson.subject === 'vietnamese') {
+    const vnContext = `${lesson.title || ''} ${q0?.prompt || ''}`.toLowerCase();
+    if (
+      vnContext.includes('sự vật') ||
+      vnContext.includes('hoạt động') ||
+      vnContext.includes('đặc điểm') ||
+      vnContext.includes('danh từ') ||
+      vnContext.includes('động từ') ||
+      vnContext.includes('tính từ')
+    ) {
+      return {
+        title: 'Ví dụ mẫu: Phân biệt Từ chỉ sự vật, hoạt động, đặc điểm',
+        samplePrompt: 'Phân loại các từ: "bút chì", "chạy nhảy", "xanh biếc"',
+        steps: [
+          'Bước 1: Từ chỉ sự vật (Danh từ) gọi tên người, đồ vật, con vật, cây cối → "bút chì".',
+          'Bước 2: Từ chỉ hoạt động (Động từ) nói việc đang làm → "chạy nhảy".',
+          'Bước 3: Từ chỉ đặc điểm (Tính từ) tả màu sắc, hình dáng, tính nết → "xanh biếc".',
+        ],
+        finalAnswer: 'Sự vật: bút chì · Hoạt động: chạy nhảy · Đặc điểm: xanh biếc',
+      };
+    }
+
+    if (vnContext.includes('so sánh') || vnContext.includes('nhân hóa') || vnContext.includes('biện pháp')) {
+      return {
+        title: 'Ví dụ mẫu: Phân biệt So sánh và Nhân hóa',
+        samplePrompt: 'Câu "Ông mặt trời mỉm cười tỏa nắng" dùng biện pháp nào?',
+        steps: [
+          'Bước 1: So sánh thường có từ nối như "như", "giống như", "tựa như" để đối chiếu 2 sự vật.',
+          'Bước 2: Nhân hóa là gọi hoặc tả vật bằng từ ngữ của con người ("ông", "mỉm cười").',
+          'Bước 3: Mặt trời được gọi là "ông" và biết "mỉm cười" → Nhân hóa!',
+        ],
+        finalAnswer: 'Nhân hóa',
+      };
+    }
+
     return {
       title: 'Ví dụ mẫu: Đọc hiểu và chính tả',
       samplePrompt: 'Tìm từ viết đúng chính tả: "con sông" hay "con xông"?',

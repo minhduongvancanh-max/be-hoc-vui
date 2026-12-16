@@ -253,7 +253,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
             setUnlocked(false);
             setPinInput('');
           }}
-          className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-100 cursor-pointer"
+          className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
         >
           🔒 Khóa lại
         </button>
@@ -550,6 +550,8 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
                 <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                   {summary.recentLogs.map((log) => {
                     const meta = SUBJECTS[log.subject];
+                    const isMultiSubject =
+                      log.lessonTitle.includes('Kiểm tra đầu vào') || log.lessonTitle.includes('Đấu trường Tuần');
                     const dateStr = new Date(log.studiedAt).toLocaleString('vi-VN', {
                       day: '2-digit',
                       month: '2-digit',
@@ -563,8 +565,12 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`px-2 py-0.5 rounded-md text-xs font-extrabold ${meta.badgeBg}`}>
-                              {meta.shortName} · Lớp {log.grade}
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-xs font-extrabold ${
+                                isMultiSubject ? 'bg-indigo-100 text-indigo-800' : meta.badgeBg
+                              }`}
+                            >
+                              {isMultiSubject ? 'Tổng hợp 3 môn' : meta.shortName} · Lớp {log.grade}
                             </span>
                             {log.level === 'advanced' && (
                               <span className="px-2 py-0.5 rounded-md text-xs font-extrabold bg-violet-100 text-violet-700">

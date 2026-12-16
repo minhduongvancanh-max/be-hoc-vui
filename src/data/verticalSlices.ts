@@ -67,7 +67,7 @@ export const BIM_LINES = {
     'Chuẩn luôn! Nhìn hình là ra ngay đúng không?',
     'Quá đỉnh! Bim vỗ tay rào rào luôn nè!',
   ],
-  wrongGentle: 'Suýt trúng rồi! Nhìn lại hình cùng Bim một xíu nhé!',
+  wrongGentle: 'Suýt trúng rồi! Xem lại thật kỹ cùng Bim một xíu nhé!',
   scaffoldStart: 'Thử câu nhỏ này trước cho nóng tay nha, dễ ợt luôn!',
   selfCorrected: 'A ha, bạn tự sửa được rồi! Tặng bạn Sao Dũng Cảm nè!',
   reviewDone: 'Nhớ chắc như đinh đóng cột! Bim ghi nhận kỹ năng này cho bạn rồi đó!',

@@ -516,17 +516,17 @@ function buildGradePool(grade: Grade): Question[] {
     ];
     const enOpts = Array.from(new Set([item.en, ...otherEns]));
 
-    // Dạng 6A: Chọn từ bắt đầu bằng chữ cái đầu tiên
+    // Dạng 6A: Chọn từ tiếng Anh theo nghĩa
     if (enOpts.length === 4) {
       const firstChar = item.en[0].toUpperCase();
       pushUnique({
         type: 'choice',
-        prompt: `Từ tiếng Anh nào bắt đầu bằng chữ "${firstChar}" và có nghĩa là "${item.vi}"?`,
+        prompt: `Trong các từ sau, từ tiếng Anh nào có nghĩa là "${item.vi}"?`,
         options: rng.shuffle(enOpts),
         correctAnswer: item.en,
-        hint: `Tìm từ bắt đầu bằng "${firstChar}" thuộc chủ đề ${item.topic}.`,
-        explanation: `"${item.en}" bắt đầu bằng chữ "${firstChar}" và có nghĩa là "${item.vi}".`,
-        speechLang: 'en-US',
+        hint: `Gợi ý: từ này bắt đầu bằng chữ "${firstChar}" và thuộc chủ đề ${item.topic}.`,
+        explanation: `"${item.en}" có nghĩa là "${item.vi}" (chủ đề ${item.topic}).`,
+        speechLang: 'vi-VN',
       });
     }
 
@@ -540,16 +540,16 @@ function buildGradePool(grade: Grade): Question[] {
     if (exOpts.length === 4) {
       pushUnique({
         type: 'choice',
-        prompt: `Câu tiếng Anh nào dưới đây có nhắc tới "${item.vi}" (${item.en})?`,
+        prompt: `Câu tiếng Anh nào dưới đây có nhắc tới "${item.vi}"?`,
         options: rng.shuffle(exOpts),
         correctAnswer: item.example,
-        hint: `Tìm câu có chứa từ "${item.en}".`,
+        hint: `Nhớ lại từ tiếng Anh chỉ "${item.vi}" (chủ đề ${item.topic}) rồi tìm trong các câu.`,
         explanation: `Câu "${item.example}" có từ "${item.en}" nghĩa là "${item.vi}".`,
-        speechLang: 'en-US',
+        speechLang: 'vi-VN',
       });
     }
 
-    // Dạng 6C: Hỏi chữ cái đầu tiên của từ
+    // Dạng 6C: Hỏi chữ cái đầu tiên của từ (không lộ từ gốc trong đề)
     const firstLower = item.en[0].toLowerCase();
     const distractorLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'm', 'p', 'r', 's', 't', 'w']
       .filter((ch) => ch !== firstLower)
@@ -558,12 +558,12 @@ function buildGradePool(grade: Grade): Question[] {
     if (lOpts.length === 4) {
       pushUnique({
         type: 'choice',
-        prompt: `Từ tiếng Anh chỉ "${item.vi}" (${item.en}) bắt đầu bằng chữ cái nào?`,
+        prompt: `Từ tiếng Anh có nghĩa là "${item.vi}" bắt đầu bằng chữ cái nào?`,
         options: rng.shuffle(lOpts),
         correctAnswer: firstLower.toUpperCase(),
-        hint: `Nhìn chữ cái đầu tiên của từ "${item.en}".`,
-        explanation: `Từ "${item.en}" bắt đầu bằng chữ cái "${firstLower.toUpperCase()}".`,
-        speechLang: 'en-US',
+        hint: `Nhớ lại cách viết tiếng Anh của "${item.vi}" (chủ đề ${item.topic}).`,
+        explanation: `Từ tiếng Anh của "${item.vi}" là "${item.en}", bắt đầu bằng chữ cái "${firstLower.toUpperCase()}".`,
+        speechLang: 'vi-VN',
       });
     }
 

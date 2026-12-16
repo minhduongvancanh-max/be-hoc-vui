@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Heart, RotateCcw, Sparkles, Star, Timer } from 'lucide-react';
+import { ArrowLeft, Heart, RotateCcw, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
 import { Grade, SubjectId } from '../types';
 import { allLessons } from '../data/curriculum';
 import { generateDynamicMathQuestions } from '../data/mathGenerator';
@@ -9,7 +9,7 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { isTrainStage } from '../utils/stageGame';
 import { persistPlayDraft, readPlayDraft, useStageEvents } from '../utils/playSession';
 import { createClientEventId } from '../utils/attemptQueue';
-import { speakText, stopSpeaking } from '../utils/speech';
+import { detectQuestionSpeechLang, speakText, stopSpeaking } from '../utils/speech';
 import { buildStepByStepCoaching } from '../utils/tutorHelper';
 import { TrainSwitch } from './TrainSwitch';
 
@@ -358,9 +358,9 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
         <button
           type="button"
           onClick={handleExitRequest}
-          className="px-3.5 py-2 rounded-2xl bg-white border-2 border-slate-200 font-black text-xs text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-2 rounded-2xl bg-white border-2 border-slate-200 font-black text-xs text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4 shrink-0" />
           Thoát game
         </button>
 
@@ -428,6 +428,34 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
             <h3 className="text-base sm:text-xl font-black text-slate-800 leading-snug">
               {currentRound.prompt}
             </h3>
+            <div className="flex items-center justify-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() =>
+                  void speakText(
+                    currentRound.prompt,
+                    detectQuestionSpeechLang(currentRound.prompt, undefined, subject),
+                    0.95
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 font-extrabold text-[11px] hover:bg-sky-100 cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5" /> Nghe đề
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void speakText(
+                    currentRound.prompt,
+                    detectQuestionSpeechLang(currentRound.prompt, undefined, subject),
+                    0.7
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-extrabold text-[11px] hover:bg-amber-100 cursor-pointer"
+              >
+                🐢 Đọc chậm
+              </button>
+            </div>
             {coaching && (
               <section ref={coachingPanel} tabIndex={-1} aria-label="Bim giải thích" className="mt-2 p-3 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-sm text-left space-y-2">
                 <p><strong>Vì sao sai</strong><br />{coaching.mistakeNote}</p>

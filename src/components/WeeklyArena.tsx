@@ -545,10 +545,10 @@ export const WeeklyArena: React.FC<WeeklyArenaProps> = ({
                 <p className="text-xs font-black text-amber-900">Vàng · ≥9/10</p>
                 <p className="text-[11px] font-extrabold text-amber-700">+5 ⭐ thưởng</p>
               </div>
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2.5 text-center">
+              <div className="rounded-2xl bg-sky-50 border border-sky-200 p-2.5 text-center">
                 <p className="text-xl">🥈</p>
-                <p className="text-xs font-black text-slate-800">Bạc · ≥7/10</p>
-                <p className="text-[11px] font-extrabold text-slate-600">+3 ⭐ thưởng</p>
+                <p className="text-xs font-black text-sky-900">Bạc · ≥7/10</p>
+                <p className="text-[11px] font-extrabold text-sky-700">+3 ⭐ thưởng</p>
               </div>
               <div className="rounded-2xl bg-orange-50 border border-orange-200 p-2.5 text-center">
                 <p className="text-xl">🥉</p>

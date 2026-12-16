@@ -35,16 +35,33 @@ const sentences = {
   english: ['I like apples.', 'My cat is small.', 'We play football after school.', 'She is reading a funny story.', 'They visited the museum last Sunday.'],
 };
 
+function isSafeInputConversion(q: Question, subject: SubjectId): boolean {
+  if (subject !== 'math') return false;
+  if (q.type !== 'choice' || q.skillId || q.visual || q.tenFrame || q.clockVisual || q.fractionVisual || q.rectVisual) {
+    return false;
+  }
+  if (/dòng nào|câu nào|từ nào|ý nào|đáp án nào|chọn|hình nào|so sánh/i.test(q.prompt)) return false;
+  return /^\d+(?:[.,]\d+)?$/.test(q.correctAnswer.trim());
+}
+
 function mixed(questions: Question[], grade: Grade, subject: SubjectId, stage: number) {
   const result = [...questions];
   if (result.length < 3 || new Set(result.map(q => q.type)).size >= 3) return result;
-  const choice = result.findIndex((q,i) => i > 0 && q.type === 'choice' && !q.skillId && !q.visual && !q.tenFrame);
+  const choice = result.findIndex((q, i) => i > 0 && isSafeInputConversion(q, subject));
   if (choice >= 0 && !result.some(q => q.type === 'input')) {
     result[choice] = {...result[choice], type: 'input', options: undefined};
   }
   if (new Set(result.map(q => q.type)).size >= 3) return result;
-  const base = 2 * grade + stage;
-  const tokens = subject === 'math' ? [base,base+grade,base+grade+2].map(String) : sentences[subject][grade-1].split(' ');
+  const mathTokensByGrade: Record<Grade, [number, number, number]> = {
+    1: [3 + stage, 5 + stage, 8 + stage],
+    2: [24 + stage * 3, 31 + stage * 3, 45 + stage * 3],
+    3: [120 + stage * 15, 185 + stage * 15, 240 + stage * 15],
+    4: [1250 + stage * 110, 1480 + stage * 110, 2105 + stage * 110],
+    5: [12400 + stage * 350, 15800 + stage * 350, 21350 + stage * 350],
+  };
+  const tokens = subject === 'math'
+    ? mathTokensByGrade[grade].map(String)
+    : sentences[subject][grade - 1].split(' ');
   const question: Question = {
     id: `order-${subject}-${grade}-${stage}`, type: 'order',
     prompt: subject === 'math' ? 'Xếp các số từ bé đến lớn.' : 'Xếp các khối từ thành câu đúng.',

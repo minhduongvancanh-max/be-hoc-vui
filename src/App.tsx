@@ -468,8 +468,13 @@ export function App() {
     return <AuthScreen onSuccess={handleAuthSuccess} />;
   }
 
-  // Wider container when in Parent / Lesson / Rewards / Bubble Game on tablet/PC, sleek portrait Saga frame on Map
-  const isWideView = Boolean(activeLesson) || showBubbleGame || activeTab === 'parent' || activeTab === 'rewards';
+  // Wider container when in Parent / Lesson / Rewards / Bubble Game / Studio / Arena on tablet/PC, sleek portrait Saga frame on Map
+  const isWideView =
+    Boolean(activeLesson) ||
+    Boolean(activeFeature) ||
+    showBubbleGame ||
+    activeTab === 'parent' ||
+    activeTab === 'rewards';
 
   const bottomTabs: { id: NavTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'map', label: 'Bản đồ', icon: <MapIcon className="w-6 h-6" /> },
@@ -597,7 +602,7 @@ export function App() {
         )}
 
         {/* MAIN SCROLLABLE VIEWPORT */}
-        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame && !activeFeature ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
+        <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame && !activeFeature ? 'pb-20 sm:pb-0' : 'pb-28 sm:pb-6'}`}>
           <Suspense
             fallback={
               <div className="min-h-[260px] flex items-center justify-center p-6">
