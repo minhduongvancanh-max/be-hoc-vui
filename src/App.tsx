@@ -649,7 +649,7 @@ export function App() {
         {/* MAIN SCROLLABLE VIEWPORT */}
         <main
           ref={mainViewportRef}
-          className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame && !activeFeature ? 'pb-20 sm:pb-0' : 'pb-28 sm:pb-6'}`}
+          className={`flex-1 overflow-y-auto ${activeLesson || showBubbleGame || activeFeature ? 'pb-8 sm:pb-6' : activeTab === 'map' ? 'pb-20 sm:pb-0' : 'pb-28 sm:pb-6'}`}
         >
           <Suspense
             fallback={
@@ -813,8 +813,12 @@ export function App() {
           </Suspense>
         </main>
 
-        {/* BOTTOM MINECRAFT 3-TAB DOCK */}
-        <nav className="mc-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-2 py-1.5">
+        {/* BOTTOM MINECRAFT 3-TAB DOCK (hidden on mobile during active lesson/minigame for full vertical room & zero accidental tab taps) */}
+        <nav
+          className={`mc-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-2 py-1.5 ${
+            activeLesson || showBubbleGame || activeFeature ? 'hidden sm:block' : ''
+          }`}
+        >
           <div className="grid grid-cols-3 gap-1.5">
             {bottomTabs.map((tab) => {
               const active = activeTab === tab.id && !activeLesson && !showBubbleGame && !activeFeature;

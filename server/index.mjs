@@ -854,12 +854,32 @@ app.post('/api/diagnostics/save', authMiddleware, writeRoute(async (db, req) => 
   return respond(201, { ok: true });
 }));
 
+const pinFailures = new Map(); // userId -> { count, resetAt }
+
 app.post('/api/parent/verify-pin', authMiddleware, async (req, res) => {
+  const now = Date.now();
+  const key = String(req.user.id);
+  const rec = pinFailures.get(key);
+  if (rec && rec.resetAt > now && rec.count >= 6) {
+    const waitSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+    return res.status(429).json({
+      ok: false,
+      error: `Nhập sai mã PIN quá nhiều lần. Vui lòng chờ ${waitSec} giây rồi thử lại.`,
+    });
+  }
   const { pin } = req.body || {};
   const ok = String(pin || '').trim() === String(req.user.parent_pin);
   if (!ok) {
+    const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
+    pinFailures.set(key, { count: nextCount, resetAt: now + 3 * 60_000 });
+    if (pinFailures.size > 2000) {
+      for (const [k, v] of pinFailures) {
+        if (v.resetAt <= now) pinFailures.delete(k);
+      }
+    }
     return res.status(403).json({ ok: false, error: 'Mã PIN phụ huynh chưa chính xác (mặc định là 1234).' });
   }
+  pinFailures.delete(key);
   res.json({ ok: true });
 });
 
@@ -945,8 +965,27 @@ app.get('/api/parent/summary', authMiddleware, async (req, res) => {
 
 const distDir = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.use((_req, res) => {
+  app.use(
+    express.static(distDir, {
+      setHeaders(res, filePath) {
+        const rel = path.relative(distDir, filePath).replace(/\\/g, '/');
+        if (rel.startsWith('assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (rel === 'index.html' || rel === 'sw.js' || rel === 'manifest.json') {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    })
+  );
+  app.use((req, res) => {
+    if (
+      req.path.startsWith('/api/') ||
+      req.path.startsWith('/assets/') ||
+      /\.(?:js|mjs|css|map|json|png|jpe?g|webp|svg|gif|ico|woff2?|mp3|wav)$/i.test(req.path)
+    ) {
+      return res.status(404).set('Cache-Control', 'no-store').end();
+    }
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }

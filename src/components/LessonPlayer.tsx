@@ -197,7 +197,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   useEffect(() => {
     if (stage === 'quiz' && isChecked && !isCorrect) {
       const t = window.setTimeout(() => {
-        coachingPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        coachingPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
       }, 120);
       return () => window.clearTimeout(t);
     }
@@ -1375,7 +1375,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           {isChecked && (
             <div
               ref={coachingPanelRef}
-              className={`p-5 rounded-3xl border-2 space-y-3 animate-slide-up shadow-md ${
+              className={`p-5 rounded-3xl border-2 space-y-3 animate-slide-up shadow-md scroll-mb-8 ${
                 isCorrect
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                   : 'bg-amber-50 border-amber-300 text-amber-950'
