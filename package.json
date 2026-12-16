@@ -1,14 +1,16 @@
 {
-  "name": "tieu-hoc-vui",
+  "name": "be-hoc-vui",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Ứng dụng học tập tiểu học Lớp 1–5 (Toán, Tiếng Việt, Tiếng Anh) chuẩn chương trình Bộ GD&ĐT GDPT 2018 & nâng cao",
+  "main": "server/index.mjs",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "node server/index.mjs",
     "dev:client": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "test": "node scripts/verify_release.mjs"
   },
   "keywords": [],
   "author": "",

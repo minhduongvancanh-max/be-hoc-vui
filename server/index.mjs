@@ -29,9 +29,18 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'microphone=(self)');
+  next();
+});
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '256kb' }));
 
 function sanitizeProfile(p) {
   if (!p) return null;
@@ -54,6 +63,8 @@ function sanitizeAccount(u, profiles, activeProfile) {
   return {
     id: Number(u.id),
     username: u.username,
+    isDemo: u.username === 'behocvui',
+    recoveryContact: u.recovery_contact || '',
     eyeBreakMinutes: Number(u.eye_break_minutes ?? 20),
     activeProfileId: Number(p.id),
     childName: p.child_name,
@@ -102,7 +113,7 @@ async function authMiddleware(req, res, next) {
 
 app.get('/api/health', async (_req, res) => {
   await db.queryOne('SELECT 1');
-  res.json({ ok: true, dbDriver });
+  res.json({ ok: true, version: '1.0.0', dbDriver, timestamp: new Date().toISOString() });
 });
 
 app.get('/api/tts', serveSpeech);
@@ -165,12 +176,34 @@ app.post('/api/telemetry', authMiddleware, writeRoute(async (db, req) => {
   return respond(200, { ok: true });
 }));
 
+const authFailures = new Map(); // key -> { count, resetAt }
+function checkRateBucket(key, maxAttempts, windowMs) {
+  const now = Date.now();
+  const rec = authFailures.get(key);
+  if (rec && rec.resetAt > now && rec.count >= maxAttempts) {
+    return Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+  }
+  return 0;
+}
+function recordRateFailure(key, windowMs) {
+  const now = Date.now();
+  const rec = authFailures.get(key);
+  const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
+  authFailures.set(key, { count: nextCount, resetAt: now + windowMs });
+  if (authFailures.size > 4000) {
+    for (const [k, v] of authFailures) {
+      if (v.resetAt <= now) authFailures.delete(k);
+    }
+  }
+}
+
 app.post('/api/auth/register', writeRoute(async (db, req) => {
-  const { username, password, childName, grade = 1, avatar = '🐼', parentPin = '1234' } = req.body || {};
+  const { username, password, childName, grade = 1, avatar = '🐼', parentPin = '1234', recoveryContact = '' } = req.body || {};
 
   const cleanUser = String(username || '').trim().toLowerCase();
   const cleanName = String(childName || '').trim();
-  const cleanPin = String(parentPin || '1234').trim();
+  const cleanPin = /^\d{4}$/.test(String(parentPin || '').trim()) ? String(parentPin).trim() : '1234';
+  const cleanRecovery = String(recoveryContact || '').trim().slice(0, 120);
 
   if (cleanUser.length < 3) {
     return respond(400, { error: 'Tên đăng nhập cần ít nhất 3 ký tự.' });
@@ -185,8 +218,8 @@ app.post('/api/auth/register', writeRoute(async (db, req) => {
   const validGrade = Math.min(5, Math.max(1, Number(grade) || 1));
   const nowIso = new Date().toISOString();
 
-  const result = await db.queryOne(`INSERT INTO users (username, password_hash, child_name, grade, avatar, parent_pin, daily_goal, eye_break_minutes, total_stars, streak_days, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 3, 20, 0, 0, ?) ON CONFLICT(username) DO NOTHING RETURNING id`, cleanUser, hashPassword(String(password)), cleanName, validGrade, String(avatar || '🐼'), cleanPin, nowIso);
+  const result = await db.queryOne(`INSERT INTO users (username, password_hash, child_name, grade, avatar, parent_pin, recovery_contact, daily_goal, eye_break_minutes, total_stars, streak_days, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 3, 20, 0, 0, ?) ON CONFLICT(username) DO NOTHING RETURNING id`, cleanUser, hashPassword(String(password)), cleanName, validGrade, String(avatar || '🐼'), cleanPin, cleanRecovery, nowIso);
 
   if (!result) {
     return respond(409, { error: 'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác nhé!' });
@@ -210,11 +243,19 @@ app.post('/api/auth/register', writeRoute(async (db, req) => {
 app.post('/api/auth/login', writeRoute(async (db, req) => {
   const { username, password } = req.body || {};
   const cleanUser = String(username || '').trim().toLowerCase();
+  const rateKey = `login:${req.ip || 'local'}:${cleanUser}`;
+  const waitSec = checkRateBucket(rateKey, 8, 3 * 60_000);
+  if (waitSec > 0) {
+    return respond(429, { error: `Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ${waitSec} giây.` });
+  }
+
   const user = await db.queryOne('SELECT * FROM users WHERE username = ?', cleanUser);
 
   if (!user || !verifyPassword(String(password || ''), user.password_hash)) {
+    recordRateFailure(rateKey, 3 * 60_000);
     return respond(401, { error: 'Tên đăng nhập hoặc mật khẩu chưa đúng.' });
   }
+  authFailures.delete(rateKey);
 
   const token = createSessionToken();
   await db.execute('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)',
@@ -228,6 +269,65 @@ app.post('/api/auth/login', writeRoute(async (db, req) => {
 }, (err, res) => {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Lỗi đăng nhập. Vui lòng thử lại.' });
+}));
+
+app.post('/api/auth/change-password', authMiddleware, writeRoute(async (db, req) => {
+  if (req.user.username === 'behocvui') {
+    return respond(403, { error: 'Đây là tài khoản dùng thử chung. Hãy tạo tài khoản gia đình riêng để đặt mật khẩu riêng nhé!' });
+  }
+  const { currentPassword, newPassword } = req.body || {};
+  if (!verifyPassword(String(currentPassword || ''), req.user.password_hash)) {
+    return respond(403, { error: 'Mật khẩu hiện tại chưa chính xác.' });
+  }
+  if (!newPassword || String(newPassword).length < 4) {
+    return respond(400, { error: 'Mật khẩu mới cần ít nhất 4 ký tự.' });
+  }
+  await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(String(newPassword)), req.user.id);
+  await db.execute('DELETE FROM sessions WHERE user_id = ? AND token <> ?', req.user.id, req.token);
+  return respond(200, { ok: true });
+}));
+
+app.post('/api/auth/reset-password', writeRoute(async (db, req) => {
+  const { username, parentPin, recoveryContact = '', newPassword } = req.body || {};
+  const cleanUser = String(username || '').trim().toLowerCase();
+  if (!cleanUser) {
+    return respond(400, { error: 'Vui lòng nhập tên đăng nhập cần khôi phục.' });
+  }
+  if (cleanUser === 'behocvui') {
+    return respond(403, { error: 'Tài khoản dùng thử chung luôn có mật khẩu mặc định là 123456.' });
+  }
+  if (!newPassword || String(newPassword).length < 4) {
+    return respond(400, { error: 'Mật khẩu mới cần ít nhất 4 ký tự.' });
+  }
+
+  const rateKey = `reset:${req.ip || 'local'}:${cleanUser}`;
+  const waitSec = checkRateBucket(rateKey, 5, 5 * 60_000);
+  if (waitSec > 0) {
+    return respond(429, { error: `Thử khôi phục quá nhiều lần. Vui lòng chờ ${waitSec} giây rồi thử lại.` });
+  }
+
+  const user = await db.queryOne('SELECT * FROM users WHERE username = ?', cleanUser);
+  const pinMatch = Boolean(user) && String(parentPin || '').trim() === String(user.parent_pin);
+  const savedRecovery = String(user?.recovery_contact || '').trim().toLowerCase();
+  const recoveryMatch =
+    !savedRecovery || String(recoveryContact || '').trim().toLowerCase() === savedRecovery;
+
+  if (!user || !pinMatch || !recoveryMatch) {
+    recordRateFailure(rateKey, 5 * 60_000);
+    return respond(403, {
+      error: savedRecovery
+        ? 'Tên đăng nhập, mã PIN phụ huynh hoặc Email/SĐT khôi phục chưa khớp.'
+        : 'Tên đăng nhập hoặc mã PIN phụ huynh 4 số chưa khớp.',
+    });
+  }
+  authFailures.delete(rateKey);
+
+  await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(String(newPassword)), user.id);
+  await db.execute('DELETE FROM sessions WHERE user_id = ?', user.id);
+  const token = createSessionToken();
+  await db.execute('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)', token, user.id, new Date().toISOString());
+  const profiles = await getUserProfiles(db, user.id);
+  return respond(200, { token, user: sanitizeAccount(user, profiles, profiles[0]) });
 }));
 
 app.post('/api/auth/logout', authMiddleware, writeRoute(async (db, req) => {
@@ -319,6 +419,9 @@ app.post('/api/profiles', authMiddleware, writeRoute(async (db, req) => {
 app.delete('/api/profiles/:id', authMiddleware, writeRoute(async (db, req) => {
   const targetId = Number(req.params.id);
   const existing = await getUserProfiles(db, req.user.id);
+  if (req.user.username === 'behocvui' && existing.length <= 2) {
+    return respond(403, { error: 'Tài khoản dùng thử chung luôn giữ sẵn 2 hồ sơ mẫu.' });
+  }
   if (existing.length <= 1) {
     return respond(400, { error: 'Cần giữ lại ít nhất 1 hồ sơ bé.' });
   }
@@ -333,8 +436,14 @@ app.delete('/api/profiles/:id', authMiddleware, writeRoute(async (db, req) => {
 }));
 
 app.put('/api/profile', authMiddleware, writeRoute(async (db, req) => {
-  const { childName, grade, avatar, accessory, dailyGoal, parentPin, eyeBreakMinutes } = req.body || {};
+  const { childName, grade, avatar, accessory, dailyGoal, parentPin, eyeBreakMinutes, recoveryContact } = req.body || {};
   const { active } = await resolveActiveProfile(db, req);
+
+  if (req.user.username === 'behocvui' && parentPin !== undefined && String(parentPin).trim() !== '1234') {
+    return respond(403, {
+      error: 'Tài khoản dùng thử chung luôn giữ mã PIN 1234. Hãy tạo tài khoản gia đình riêng để đặt PIN riêng nhé!',
+    });
+  }
 
   const nextName = childName !== undefined ? String(childName).trim() || active.child_name : active.child_name;
   const nextGrade = grade !== undefined ? Math.min(5, Math.max(1, Number(grade) || active.grade)) : active.grade;
@@ -348,17 +457,26 @@ app.put('/api/profile', authMiddleware, writeRoute(async (db, req) => {
      WHERE id = ? AND user_id = ?`, nextName, nextGrade, nextAvatar, nextAccessory, nextDailyGoal, active.id, req.user.id);
 
   const nextPin =
-    parentPin !== undefined && /^\d{4}$/.test(String(parentPin).trim())
+    req.user.username === 'behocvui'
+      ? '1234'
+      : parentPin !== undefined && /^\d{4}$/.test(String(parentPin).trim())
       ? String(parentPin).trim()
       : req.user.parent_pin;
   const nextEyeBreak =
     eyeBreakMinutes !== undefined
       ? Math.min(60, Math.max(0, Number(eyeBreakMinutes)))
       : req.user.eye_break_minutes ?? 20;
+  const nextRecovery =
+    req.user.username === 'behocvui'
+      ? ''
+      : recoveryContact !== undefined
+      ? String(recoveryContact).trim().slice(0, 120)
+      : req.user.recovery_contact || '';
 
-  await db.execute(`UPDATE users SET parent_pin = ?, eye_break_minutes = ? WHERE id = ?`,
+  await db.execute(`UPDATE users SET parent_pin = ?, eye_break_minutes = ?, recovery_contact = ? WHERE id = ?`,
     nextPin,
     nextEyeBreak,
+    nextRecovery,
     req.user.id
   );
 
@@ -963,6 +1081,37 @@ app.get('/api/parent/summary', authMiddleware, async (req, res) => {
   });
 });
 
+app.get('/api/parent/export', authMiddleware, async (req, res) => {
+  const profiles = await getUserProfiles(db, req.user.id);
+  const childrenData = [];
+  for (const p of profiles) {
+    const prog = await db.queryAll('SELECT * FROM lesson_progress_v2 WHERE profile_id = ? ORDER BY completed_at DESC', p.id);
+    const diags = await db.queryAll('SELECT * FROM diagnostic_reports WHERE profile_id = ? ORDER BY created_at DESC', p.id);
+    const logs = await db.queryAll('SELECT * FROM activity_logs_v2 WHERE profile_id = ? ORDER BY studied_at DESC LIMIT 50', p.id);
+    childrenData.push({
+      profile: sanitizeProfile(p),
+      completedStagesCount: prog.filter((r) => r.stars >= 1).length,
+      progress: prog,
+      diagnosticReports: diags,
+      recentActivities: logs,
+    });
+  }
+  const rewards = await db.queryAll('SELECT title, emoji, star_cost, created_at FROM parent_rewards WHERE user_id = ? ORDER BY star_cost ASC', req.user.id);
+  res.set('Cache-Control', 'no-store').json({
+    appName: 'Bé Học Vui',
+    version: '1.0.0',
+    exportedAt: new Date().toISOString(),
+    account: {
+      username: req.user.username,
+      recoveryContact: req.user.recovery_contact || '',
+      eyeBreakMinutes: Number(req.user.eye_break_minutes ?? 20),
+      createdAt: req.user.created_at,
+    },
+    rewards,
+    children: childrenData,
+  });
+});
+
 const distDir = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distDir)) {
   app.use(
@@ -990,6 +1139,23 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
+// Global error handler so uncaught errors never leak stack traces
+app.use((err, _req, res, _next) => {
+  console.error('Unhandled API error:', err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'Máy chủ đang bận xử lý, vui lòng thử lại sau giây lát.' });
+});
+
+const server = app.listen(PORT, () => {
   console.log(`Bé Học Vui API đang chạy tại http://localhost:${PORT}`);
 });
+
+function gracefulShutdown(signal) {
+  console.log(`Nhận tín hiệu ${signal}, đang đóng máy chủ Bé Học Vui an toàn...`);
+  server.close(() => {
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

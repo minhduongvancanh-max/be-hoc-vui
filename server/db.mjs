@@ -188,6 +188,7 @@ const schema = `
     grade INTEGER NOT NULL DEFAULT 1,
     avatar TEXT NOT NULL DEFAULT '🐼',
     parent_pin TEXT NOT NULL DEFAULT '1234',
+    recovery_contact TEXT NOT NULL DEFAULT '',
     daily_goal INTEGER NOT NULL DEFAULT 3,
     eye_break_minutes INTEGER NOT NULL DEFAULT 20,
     total_stars INTEGER NOT NULL DEFAULT 0,
@@ -456,6 +457,9 @@ async function runMigrations(db) {
   if (!userCols.some((c) => c.name === 'eye_break_minutes')) {
     await db.execute('ALTER TABLE users ADD COLUMN eye_break_minutes INTEGER NOT NULL DEFAULT 20;');
   }
+  if (!userCols.some((c) => c.name === 'recovery_contact')) {
+    await db.execute("ALTER TABLE users ADD COLUMN recovery_contact TEXT NOT NULL DEFAULT '';");
+  }
 
   const profileCols = sqlite
     ? await db.queryAll('PRAGMA table_info(child_profiles)')
@@ -585,6 +589,9 @@ async function seedDemoUser(db) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, lesson_id) DO NOTHING`, p2Id, 'math-1-std-1', 'math', 1, 'standard', 5, 5, 3, 1, nowIso);
     }
   } else {
+    if (demoUser.parent_pin !== '1234') {
+      await db.execute("UPDATE users SET parent_pin = '1234' WHERE id = ?", demoUser.id);
+    }
     await ensureDefaultRewards(db, demoUser.id);
   }
 }

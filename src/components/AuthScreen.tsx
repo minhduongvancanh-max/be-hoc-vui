@@ -23,12 +23,14 @@ const GRADE_PORTALS: {
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [childName, setChildName] = useState('');
   const [grade, setGrade] = useState<Grade>(1);
   const [avatar, setAvatar] = useState('🐼');
+  const [parentPin, setParentPin] = useState('1234');
+  const [recoveryContact, setRecoveryContact] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -41,13 +43,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
         const res = await api.login({ username, password });
         saveToken(res.token);
         onSuccess(res.user);
-      } else {
+      } else if (mode === 'register') {
         const res = await api.register({
           username,
           password,
           childName,
           grade,
           avatar,
+          parentPin: /^\d{4}$/.test(parentPin.trim()) ? parentPin.trim() : '1234',
+          recoveryContact: recoveryContact.trim(),
+        });
+        saveToken(res.token);
+        onSuccess(res.user);
+      } else {
+        const res = await api.resetPassword({
+          username,
+          parentPin: parentPin.trim(),
+          recoveryContact: recoveryContact.trim(),
+          newPassword: password,
         });
         saveToken(res.token);
         onSuccess(res.user);
@@ -234,6 +247,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                 >
                   Tạo tài khoản
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('reset');
+                    setParentPin('');
+                    setPassword('');
+                    setError('');
+                  }}
+                  className={`flex-1 py-2 rounded-xl text-xs sm:text-sm font-black cursor-pointer ${
+                    mode === 'reset' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500'
+                  }`}
+                >
+                  Quên MK
+                </button>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -304,7 +331,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-600 mb-1">Mật khẩu</label>
+                  <label className="block text-xs font-extrabold text-slate-600 mb-1">
+                    {mode === 'reset' ? 'Mật khẩu mới muốn đặt' : 'Mật khẩu'}
+                  </label>
                   <input
                     type="password"
                     required
@@ -314,6 +343,74 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                     className="w-full px-4 py-2.5 rounded-2xl border-2 border-slate-200 focus:border-sky-400 focus:outline-none text-sm font-bold"
                   />
                 </div>
+
+                {mode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-600 mb-1">
+                        PIN Phụ huynh (4 số)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={parentPin}
+                        onChange={(e) => setParentPin(e.target.value.replace(/\D/g, ''))}
+                        placeholder="1234"
+                        className="w-full px-3.5 py-2 rounded-2xl border-2 border-slate-200 focus:border-sky-400 focus:outline-none text-sm font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-600 mb-1">
+                        Email / SĐT khôi phục (tùy chọn)
+                      </label>
+                      <input
+                        type="text"
+                        value={recoveryContact}
+                        onChange={(e) => setRecoveryContact(e.target.value)}
+                        placeholder="VD: 0912345678"
+                        className="w-full px-3.5 py-2 rounded-2xl border-2 border-slate-200 focus:border-sky-400 focus:outline-none text-sm font-bold"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {mode === 'reset' && (
+                  <div className="space-y-2.5 rounded-2xl bg-amber-50/70 border border-amber-200 p-3">
+                    <p className="text-[11px] font-bold text-amber-900">
+                      Nhập mã PIN Phụ huynh 4 số (và Email/SĐT khôi phục nếu đã đăng ký) để đặt lại mật khẩu mới.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-extrabold text-slate-600 mb-1">
+                          Mã PIN Phụ huynh (4 số)
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={parentPin}
+                          onChange={(e) => setParentPin(e.target.value.replace(/\D/g, ''))}
+                          placeholder="••••"
+                          className="w-full px-3.5 py-2 rounded-xl border-2 border-slate-200 bg-white focus:border-sky-400 focus:outline-none text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-extrabold text-slate-600 mb-1">
+                          Email / SĐT (nếu có đặt)
+                        </label>
+                        <input
+                          type="text"
+                          value={recoveryContact}
+                          onChange={(e) => setRecoveryContact(e.target.value)}
+                          placeholder="Bỏ trống nếu chưa đặt"
+                          className="w-full px-3.5 py-2 rounded-xl border-2 border-slate-200 bg-white focus:border-sky-400 focus:outline-none text-sm font-bold"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {error && (
                   <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
@@ -326,7 +423,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                   disabled={loading}
                   className="pill-glossy w-full py-3.5 rounded-full bg-gradient-to-b from-[#FF4DA6] to-[#E11D74] text-white font-black text-base flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  {loading ? 'Đang xử lý...' : mode === 'login' ? 'Đăng nhập ngay' : 'Tạo & Vào chơi'}
+                  {loading
+                    ? 'Đang xử lý...'
+                    : mode === 'login'
+                    ? 'Đăng nhập ngay'
+                    : mode === 'register'
+                    ? 'Tạo & Vào chơi'
+                    : 'Đặt lại mật khẩu & Vào học'}
                   <ArrowRight className="w-5 h-5" />
                 </button>
               </form>

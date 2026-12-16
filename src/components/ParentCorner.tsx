@@ -71,9 +71,18 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
   const [avatar, setAvatar] = useState(user.avatar);
   const [dailyGoal, setDailyGoal] = useState(user.dailyGoal);
   const [eyeBreakMinutes, setEyeBreakMinutes] = useState(user.eyeBreakMinutes ?? 20);
+  const [recoveryContact, setRecoveryContact] = useState(user.recoveryContact ?? '');
   const [newPin, setNewPin] = useState('');
   const [saveMsg, setSaveMsg] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  // Change password form (for private family accounts)
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwdMsg, setPwdMsg] = useState('');
+  const [pwdError, setPwdError] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
 
   // Add new child form
   const [addingChild, setAddingChild] = useState(false);
@@ -93,6 +102,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
     setAvatar(user.avatar);
     setDailyGoal(user.dailyGoal);
     setEyeBreakMinutes(user.eyeBreakMinutes ?? 20);
+    setRecoveryContact(user.recoveryContact ?? '');
   }, [user]);
 
   async function refreshSummary() {
@@ -136,6 +146,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
         avatar: string;
         dailyGoal: number;
         eyeBreakMinutes: number;
+        recoveryContact?: string;
         parentPin?: string;
       } = {
         childName,
@@ -144,8 +155,11 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
         dailyGoal,
         eyeBreakMinutes,
       };
-      if (newPin.trim().length === 4 && /^\d{4}$/.test(newPin.trim())) {
-        payload.parentPin = newPin.trim();
+      if (!user.isDemo) {
+        payload.recoveryContact = recoveryContact.trim();
+        if (newPin.trim().length === 4 && /^\d{4}$/.test(newPin.trim())) {
+          payload.parentPin = newPin.trim();
+        }
       }
       const res = await api.updateProfile(payload);
       onProfileUpdated(res.user);
@@ -204,6 +218,42 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
     onRewardsChanged(res.rewards);
   }
 
+  async function handleExportBackup() {
+    setExporting(true);
+    try {
+      const backup = await api.exportFamilyBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `be-hoc-vui-sao-luu-${user.username}-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwdMsg('');
+    setPwdError('');
+    setChangingPwd(true);
+    try {
+      await api.changePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwdMsg('Đã đổi mật khẩu đăng nhập thành công!');
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : 'Không thể đổi mật khẩu.');
+    } finally {
+      setChangingPwd(false);
+    }
+  }
+
   if (!unlocked) {
     return (
       <div className="max-w-md mx-auto py-8 animate-pop">
@@ -260,6 +310,15 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void handleExportBackup()}
+            className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-extrabold text-xs sm:text-sm hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            title="Tải tệp sao lưu toàn bộ tiến độ học tập & bảng điểm của các bé"
+          >
+            <FileCheck2 className="w-4 h-4" /> {exporting ? 'Đang xuất...' : 'Sao lưu dữ liệu'}
+          </button>
           {onOpenInstall && (
             <button
               type="button"
@@ -860,20 +919,44 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1">
-                    Đổi mã PIN phụ huynh (4 chữ số, bỏ trống nếu giữ nguyên)
-                  </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={newPin}
-                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                    placeholder="Ví dụ: 5678"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400"
-                  />
-                </div>
+                {user.isDemo ? (
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 space-y-1">
+                    <p>🌟 Đang dùng tài khoản trải nghiệm chung (<strong>behocvui</strong> · PIN cố định: <strong>1234</strong>).</p>
+                    <p className="font-semibold text-amber-800">
+                      Để lưu sao riêng lâu dài, đặt mã PIN và mật khẩu riêng cho gia đình, bố mẹ chỉ cần bấm Đăng xuất ở góc trên rồi tạo tài khoản gia đình miễn phí nhé!
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-1">
+                        Email / SĐT khôi phục khi quên mật khẩu
+                      </label>
+                      <input
+                        type="text"
+                        value={recoveryContact}
+                        onChange={(e) => setRecoveryContact(e.target.value)}
+                        placeholder="Ví dụ: phuhuynh@gmail.com hoặc 0912345678"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-1">
+                        Đổi mã PIN phụ huynh (4 chữ số, bỏ trống nếu giữ nguyên)
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={newPin}
+                        onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Ví dụ: 5678"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                      />
+                    </div>
+                  </>
+                )}
 
                 {saveMsg && (
                   <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2">
@@ -891,6 +974,46 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
                   {savingProfile ? 'Đang lưu...' : 'Lưu cài đặt'}
                 </button>
               </form>
+
+              {!user.isDemo && (
+                <form
+                  onSubmit={handleChangePassword}
+                  className="mt-5 pt-5 border-t border-slate-200/80 space-y-3"
+                >
+                  <p className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                    <Lock className="w-4 h-4 text-sky-600" />
+                    Đổi mật khẩu tài khoản ({user.username})
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Mật khẩu hiện tại"
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={4}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Mật khẩu mới (>= 4 ký tự)"
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400"
+                    />
+                  </div>
+                  {pwdError && <p className="text-xs font-bold text-rose-600">{pwdError}</p>}
+                  {pwdMsg && <p className="text-xs font-bold text-emerald-700">{pwdMsg}</p>}
+                  <button
+                    type="submit"
+                    disabled={changingPwd}
+                    className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {changingPwd ? 'Đang cập nhật...' : 'Cập nhật mật khẩu mới'}
+                  </button>
+                </form>
+              )}
             </div>
           </div>
 

@@ -89,6 +89,7 @@ export const api = {
     grade: Grade;
     avatar: string;
     parentPin?: string;
+    recoveryContact?: string;
   }) {
     return request<{ token: string; user: UserProfile }>('/api/auth/register', {
       method: 'POST',
@@ -105,6 +106,29 @@ export const api = {
 
   logout() {
     return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+  },
+
+  changePassword(payload: { currentPassword: string; newPassword: string }) {
+    return request<{ ok: boolean }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resetPassword(payload: {
+    username: string;
+    parentPin: string;
+    recoveryContact?: string;
+    newPassword: string;
+  }) {
+    return request<{ token: string; user: UserProfile }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  exportFamilyBackup() {
+    return request<Record<string, unknown>>('/api/parent/export');
   },
 
   me(overrideProfileId?: number) {
@@ -141,6 +165,7 @@ export const api = {
     dailyGoal?: number;
     parentPin?: string;
     eyeBreakMinutes?: number;
+    recoveryContact?: string;
   }) {
     return request<{ user: UserProfile }>('/api/profile', {
       method: 'PUT',

@@ -218,6 +218,8 @@ export interface RewardRedemption {
 export interface UserProfile {
   id: number;
   username: string;
+  isDemo?: boolean;
+  recoveryContact?: string;
   eyeBreakMinutes: number;
   activeProfileId: number;
   childName: string;
