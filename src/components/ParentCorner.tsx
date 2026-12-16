@@ -236,7 +236,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
 
   return (
     <div className="space-y-6 animate-pop">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white/95 rounded-3xl border border-slate-200/80 shadow-xs p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-2 text-emerald-700 font-extrabold text-xs uppercase tracking-wider mb-1">
             <ShieldCheck className="w-4 h-4" />
@@ -253,7 +253,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
             setUnlocked(false);
             setPinInput('');
           }}
-          className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 cursor-pointer"
+          className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-100 cursor-pointer"
         >
           🔒 Khóa lại
         </button>

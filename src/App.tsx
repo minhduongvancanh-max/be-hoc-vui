@@ -495,7 +495,7 @@ export function App() {
                     className="mc-btn mc-btn-emerald w-full py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Heart className="w-4 h-4 fill-white" />
-                    Vào Phòng Rồng Bim ({user.avatar})
+                    Vào Phòng Rồng Bim
                   </button>
                   <p className="text-[11px] font-black uppercase tracking-wider text-[#7c4d25] text-center pt-1">
                     Hồ sơ các bé ({user.profiles.length})
@@ -552,7 +552,18 @@ export function App() {
 
         {/* MAIN SCROLLABLE VIEWPORT */}
         <main className={`flex-1 overflow-y-auto ${activeTab === 'map' && !activeLesson && !showBubbleGame ? 'pb-16 sm:pb-0' : 'pb-24 sm:pb-6'}`}>
-          <Suspense fallback={<p role="status" className="p-4">Đang tải…</p>}>
+          <Suspense
+            fallback={
+              <div className="min-h-[260px] flex items-center justify-center p-6">
+                <p
+                  role="status"
+                  className="px-5 py-3 rounded-2xl bg-[#3c210b]/90 border-2 border-[#8c5829] text-[#FEF08A] font-black text-sm shadow-lg"
+                >
+                  ⛏️ Đang tải…
+                </p>
+              </div>
+            }
+          >
           {showBubbleGame ? (
             <div className="mc-stage-viewport mc-voxel-scope p-3 sm:p-6" data-biome={activeBiome}>
               <BubblePopGame
@@ -591,7 +602,26 @@ export function App() {
               </BimWardrobe>
             </div>
           ) : activeTab === 'map' ? (
-            !journey ? (contentError ? <button className="p-4" onClick={() => setLoadAttempt(a => a + 1)}>Tải lại bài học</button> : <p role="status" className="p-4">Đang mở bản đồ…</p>) : <SagaMap grade={selectedGrade} subject={selectedSubject} stages={stages} progress={progressMap}
+            !journey ? (
+              <div className="min-h-[280px] flex items-center justify-center p-6">
+                {contentError ? (
+                  <button
+                    type="button"
+                    className="mc-btn mc-btn-gold px-5 py-3 text-sm cursor-pointer"
+                    onClick={() => setLoadAttempt(a => a + 1)}
+                  >
+                    Tải lại bài học
+                  </button>
+                ) : (
+                  <p
+                    role="status"
+                    className="px-5 py-3 rounded-2xl bg-[#3c210b]/90 border-2 border-[#8c5829] text-[#FEF08A] font-black text-sm shadow-lg"
+                  >
+                    🗺️ Đang mở bản đồ…
+                  </p>
+                )}
+              </div>
+            ) : <SagaMap grade={selectedGrade} subject={selectedSubject} stages={stages} progress={progressMap}
               claimed={claimedTreasures} selectGrade={setSelectedGrade} selectSubject={setSelectedSubject}
               start={startStage} review={launchWrongReview} mistakes={wrongQuestions.length}
               practice={() => {

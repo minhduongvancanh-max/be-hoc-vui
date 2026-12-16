@@ -403,6 +403,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setCoachingBreakdown(null);
   }
 
+  function scrollLessonToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const mainEl = document.querySelector('main');
+    if (mainEl) mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function startQuiz() {
     startedAtRef.current = Date.now();
     finishedRef.current = false;
@@ -419,6 +425,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setRemainingSeconds(lesson.timeLimitSeconds || 0);
     resetQuestionState();
     setStage('quiz');
+    window.requestAnimationFrame(scrollLessonToTop);
   }
 
   function normalize(val: string) {
@@ -594,6 +601,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       if (currentIdx + 1 < lesson.questions.length) {
         setCurrentIdx((i) => i + 1);
         resetQuestionState();
+        window.requestAnimationFrame(scrollLessonToTop);
         return;
       }
 
@@ -607,6 +615,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         setMasteryIdx(0);
         setInMasteryRetry(true);
         resetQuestionState();
+        window.requestAnimationFrame(scrollLessonToTop);
         return;
       }
 
@@ -617,6 +626,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     if (masteryIdx + 1 < masteryQueue.length) {
       setMasteryIdx((i) => i + 1);
       resetQuestionState();
+      window.requestAnimationFrame(scrollLessonToTop);
       return;
     }
 
@@ -930,7 +940,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </div>
               </div>
               <div
-                className="absolute top-0 transition-all duration-500 -translate-x-1/2"
+                className="absolute -top-0.5 transition-all duration-500 -translate-x-1/2"
                 style={{
                   left: `${Math.min(
                     95,
@@ -938,9 +948,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   )}%`,
                 }}
               >
-                <span className="relative inline-block text-2xl leading-none drop-shadow-xs">
-                  {avatar}
-                  {accessory && <span className="absolute -top-2 -right-1.5 text-xs">{accessory}</span>}
+                <span className="relative inline-flex w-7 h-7 rounded-lg border-2 border-[#facc15] bg-[#38BDF8] shadow-sm items-center justify-center">
+                  <img
+                    src="/images/mc-bim-avatar.jpg"
+                    alt="Rồng Bim"
+                    className="w-full h-full object-cover rounded-md"
+                  />
+                  {accessory && <span className="absolute -top-2.5 -right-1.5 text-xs">{accessory}</span>}
                 </span>
               </div>
               <span className="absolute top-0.5 right-0 text-xl leading-none" title="Đích đến">
@@ -955,8 +969,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               {currentQ.prompt}
             </h3>
 
-            {/* Interactive Tutor Toolbar (evenly spaced) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 flex-nowrap">
+            {/* Interactive Tutor Toolbar (wraps cleanly on 390px mobile without horizontal scrollbar) */}
+            <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
               <button
                 type="button"
                 onClick={() =>

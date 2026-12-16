@@ -90,9 +90,9 @@ export const PetRoomModal: React.FC<PetRoomModalProps> = ({
 
         {/* Cozy Pet Room Stage */}
         <div className="relative bg-gradient-to-b from-sky-200 via-pink-100 to-amber-100 px-6 pt-6 pb-8 text-center">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-white text-pink-700 font-black text-xs shadow-xs mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            Bạn đồng hành · Cấp {petLevel}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-white text-emerald-800 font-black text-xs shadow-xs mb-3">
+            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            Rồng Bim · Cấp {petLevel}
           </div>
 
           {/* Speech Bubble */}
@@ -108,17 +108,22 @@ export const PetRoomModal: React.FC<PetRoomModalProps> = ({
               </span>
             )}
             <div
-              className={`relative w-32 h-32 rounded-full bg-white/90 border-4 border-white shadow-xl flex items-center justify-center text-7xl transition-transform ${
+              className={`relative w-32 h-32 rounded-3xl bg-[#38BDF8] border-4 border-[#facc15] shadow-xl flex items-center justify-center transition-transform ${
                 mood === 'jump'
                   ? '-translate-y-4 scale-110 duration-200'
                   : mood === 'happy'
                   ? 'scale-110 rotate-6 duration-200'
                   : 'animate-float'
               }`}
+              style={{ boxShadow: '0 0 0 3px #3c210b, 0 12px 20px rgba(0,0,0,0.28)' }}
             >
-              <span>{avatar}</span>
+              <img
+                src="/images/mc-bim-avatar.jpg"
+                alt="Rồng Bim"
+                className="w-full h-full object-cover rounded-[1.2rem]"
+              />
               {accessory && (
-                <span className="absolute -top-3 -right-1 text-3xl drop-shadow-sm">{accessory}</span>
+                <span className="absolute -top-3.5 -right-2 text-3xl drop-shadow-sm">{accessory}</span>
               )}
             </div>
           </div>
@@ -191,7 +196,7 @@ export const PetRoomModal: React.FC<PetRoomModalProps> = ({
           </div>
 
           <p className="text-center text-[11px] font-bold text-slate-400">
-            Mỗi 5 sao vàng bé học được sẽ giúp bạn {avatar} lên thêm 1 cấp!
+            Mỗi 5 sao vàng bé học được sẽ giúp Rồng Bim lên thêm 1 cấp!
           </p>
         </div>
       </div>

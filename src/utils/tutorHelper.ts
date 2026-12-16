@@ -47,11 +47,72 @@ export function buildQuickLearnExample(lesson: Lesson): QuickLearnExample {
 
   if (lesson.subject === 'math') {
     const promptText = q0?.prompt || '';
+    const contextText = `${lesson.title || ''} ${promptText}`.toLowerCase();
+    const hasPerimeter = contextText.includes('chu vi');
+    const hasArea = contextText.includes('diện tích');
+    const hasFraction = contextText.includes('phân số') || /\d+\s*\/\s*\d+/.test(promptText);
+    const hasPercent = contextText.includes('phần trăm') || promptText.includes('%');
     const hasMultiply = promptText.includes('×') || promptText.includes('*');
-    const hasDivide = promptText.includes(':') || promptText.includes('÷');
-    const hasCompare = promptText.includes('so sánh') || promptText.includes('lớn hơn') || promptText.includes('nhỏ hơn') || promptText.includes('điền dấu');
-    const hasMissing = promptText.includes('□') || promptText.includes('...') || promptText.includes('tìm số');
-    const hasMinus = promptText.includes('-') || promptText.includes('−');
+    const hasDivide = /\d\s*[:÷]\s*\d/.test(promptText) || contextText.includes('phép chia') || contextText.includes('chia đều');
+    const hasCompare =
+      contextText.includes('so sánh') ||
+      contextText.includes('lớn hơn') ||
+      contextText.includes('nhỏ hơn') ||
+      contextText.includes('điền dấu');
+    const hasMissing = promptText.includes('□') || promptText.includes('...') || contextText.includes('tìm số');
+    const hasMinus = /\d\s*[-−]\s*\d/.test(promptText);
+
+    if (hasPerimeter && !hasArea) {
+      return {
+        title: 'Ví dụ mẫu: Tính chu vi hình chữ nhật',
+        samplePrompt: 'Hình chữ nhật có chiều dài 6 cm, chiều rộng 4 cm. Chu vi là bao nhiêu?',
+        steps: [
+          'Bước 1: Nhớ công thức: Chu vi hình chữ nhật = (Chiều dài + Chiều rộng) × 2.',
+          'Bước 2: Tính tổng dài và rộng trước: 6 + 4 = 10 (cm).',
+          'Bước 3: Nhân đôi tổng đó: 10 × 2 = 20 (cm).',
+        ],
+        finalAnswer: '20 cm',
+      };
+    }
+
+    if (hasArea) {
+      return {
+        title: 'Ví dụ mẫu: Tính chu vi & diện tích hình chữ nhật',
+        samplePrompt: 'Hình chữ nhật dài 6 cm, rộng 4 cm → Chu vi và Diện tích là bao nhiêu?',
+        steps: [
+          'Bước 1: Chu vi là đường viền bao quanh: (6 + 4) × 2 = 20 (cm).',
+          'Bước 2: Diện tích là phần bề mặt bên trong: 6 × 4 = 24 (cm²).',
+          'Bước 3: Kiểm tra kỹ đề đang hỏi Chu vi (cm) hay Diện tích (cm²) trước khi chọn!',
+        ],
+        finalAnswer: 'Chu vi 20 cm · Diện tích 24 cm²',
+      };
+    }
+
+    if (hasFraction) {
+      return {
+        title: 'Ví dụ mẫu: Tính với phân số',
+        samplePrompt: 'Tính: 1/2 + 1/4 = ?',
+        steps: [
+          'Bước 1: Quy đồng mẫu số chung là 4: 1/2 = 2/4.',
+          'Bước 2: Cộng tử số, giữ nguyên mẫu số: 2/4 + 1/4 = 3/4.',
+          'Bước 3: Kiểm tra xem phân số đã tối giản chưa (3/4 đã tối giản!).',
+        ],
+        finalAnswer: '3/4',
+      };
+    }
+
+    if (hasPercent) {
+      return {
+        title: 'Ví dụ mẫu: Tính tỉ số phần trăm',
+        samplePrompt: 'Tìm 20% của 50:',
+        steps: [
+          'Bước 1: Muốn tìm 20% của 50, ta lấy 50 × 20 : 100.',
+          'Bước 2: Tính 50 × 20 = 1 000, rồi chia 100 được 10.',
+          'Bước 3: Kiểm tra nhanh: 20% là 1/5, mà 50 : 5 = 10 (chính xác!).',
+        ],
+        finalAnswer: '10',
+      };
+    }
 
     if (hasCompare) {
       return {

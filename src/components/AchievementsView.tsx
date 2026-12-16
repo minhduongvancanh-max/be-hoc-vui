@@ -232,9 +232,9 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
         <div className="flex items-center gap-2.5">
           <Sparkles className="w-6 h-6 text-violet-500" />
           <div>
-            <h3 className="text-xl font-black text-slate-800">Tủ phụ kiện cho bạn đồng hành</h3>
+            <h3 className="text-xl font-black text-slate-800">Tủ phụ kiện cho Rồng Bim</h3>
             <p className="text-xs font-semibold text-slate-500">
-              Đeo phụ kiện để bạn {user.avatar} thật nổi bật trên Bản đồ Hành trình!
+              Đeo phụ kiện để Rồng Bim thật nổi bật trên Bản đồ Hành trình!
             </p>
           </div>
         </div>
@@ -257,9 +257,13 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
                     : 'bg-slate-50 border-slate-200/70 opacity-55 cursor-not-allowed'
                 }`}
               >
-                <div className="relative inline-flex items-center justify-center text-3xl mb-1.5">
-                  <span>{user.avatar}</span>
-                  {acc.id && <span className="absolute -top-2 -right-2 text-base">{acc.id}</span>}
+                <div className="relative inline-flex w-11 h-11 rounded-xl border-2 border-[#facc15] bg-[#38BDF8] items-center justify-center mb-1.5 shadow-xs">
+                  <img
+                    src="/images/mc-bim-avatar.jpg"
+                    alt="Rồng Bim"
+                    className="w-full h-full object-cover rounded-lg"
+                  />
+                  {acc.id && <span className="absolute -top-2.5 -right-2 text-base drop-shadow-xs">{acc.id}</span>}
                 </div>
                 <p className="font-extrabold text-slate-800 text-xs">{acc.label}</p>
                 <p className="text-[11px] font-bold text-slate-500 mt-0.5">
