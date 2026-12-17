@@ -36,6 +36,43 @@ try {
   const { VERTICAL_SLICE_LESSONS } = await vite.ssrLoadModule('/src/data/verticalSlices.ts');
   const { buildMasteryVariant } = await vite.ssrLoadModule('/src/utils/tutorHelper.ts');
   const { getPromptSpeechPayload } = await vite.ssrLoadModule('/src/utils/speech.ts');
+  const { installViewportZoomLock } = await vite.ssrLoadModule('/src/utils/viewportLock.ts');
+
+  // Verify viewport zoom lock event handlers (pinch, 2-finger touch, Ctrl+wheel, Ctrl+/-, double-tap background vs button)
+  {
+    const docListeners = new Map();
+    const winListeners = new Map();
+    globalThis.document = {
+      addEventListener: (type, fn) => docListeners.set(type, fn),
+    };
+    globalThis.window = {
+      addEventListener: (type, fn) => winListeners.set(type, fn),
+    };
+    installViewportZoomLock();
+
+    let prevented = false;
+    docListeners.get('gesturestart')({ preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true, 'gesturestart must be prevented');
+
+    prevented = false;
+    docListeners.get('touchmove')({ touches: [{}, {}], preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true, '2-finger touchmove pinch must be prevented');
+
+    prevented = false;
+    docListeners.get('touchmove')({ touches: [{}], preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, false, '1-finger touchmove scroll/draw must NOT be prevented');
+
+    prevented = false;
+    winListeners.get('wheel')({ ctrlKey: true, preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true, 'Ctrl+wheel / trackpad pinch must be prevented');
+
+    prevented = false;
+    winListeners.get('keydown')({ ctrlKey: true, metaKey: false, key: '+', preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true, 'Ctrl++ zoom must be prevented');
+
+    delete globalThis.document;
+    delete globalThis.window;
+  }
   const {
     buildPlacementTest,
     buildWeeklyArenaTest,

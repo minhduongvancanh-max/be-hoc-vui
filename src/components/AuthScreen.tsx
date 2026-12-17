@@ -87,9 +87,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   }
 
   return (
-    <div className="mc-shell min-h-dvh flex items-center justify-center sm:p-4">
+    <div className="mc-shell h-dvh max-h-dvh w-full overflow-hidden flex items-center justify-center sm:p-4">
       {/* Mobile / Tablet Portrait Minecraft Voxel Splash Frame (Candy Crush Saga layout × Minecraft 3D) */}
-      <div className="mc-frame relative w-full sm:max-w-[460px] md:max-w-[520px] min-h-dvh sm:min-h-[760px] sm:max-h-[860px] sm:rounded-[2rem] sm:border-[6px] overflow-hidden flex flex-col justify-between bg-[#38BDF8]">
+      <div className="mc-frame relative w-full h-full sm:h-full sm:max-w-[460px] md:max-w-[520px] sm:max-h-[860px] sm:rounded-[2rem] sm:border-[6px] overflow-hidden flex flex-col justify-between bg-[#38BDF8]">
         {/* Full-bleed 3D Minecraft Voxel World Background */}
         <img
           src="/images/mc-map-grass.jpg"

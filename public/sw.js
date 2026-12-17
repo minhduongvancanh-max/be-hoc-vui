@@ -1,6 +1,6 @@
 // Only cache public static files and synthesized lesson audio.
 const PREFIX = 'behocvui-public-';
-const CACHE = PREFIX + 'v6';
+const CACHE = PREFIX + 'v7';
 const MAX_ENTRIES = 220;
 
 self.addEventListener('install', () => {

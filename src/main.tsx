@@ -2,7 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { installViewportZoomLock } from './utils/viewportLock';
 import './index.css';
+
+installViewportZoomLock();
 
 // Auto-recover once if a new deployment replaced a lazy-loaded JS/CSS chunk while a tab stayed open
 window.addEventListener('vite:preloadError', (event) => {

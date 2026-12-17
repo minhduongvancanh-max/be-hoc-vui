@@ -481,7 +481,7 @@ export function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-sky-200 to-pink-100 flex items-center justify-center">
+      <div className="h-dvh max-h-dvh w-full overflow-hidden bg-gradient-to-b from-sky-200 to-pink-100 flex items-center justify-center">
         <div className="text-center space-y-3">
           <div className="text-5xl animate-bounce">🐼</div>
           <p className="text-slate-700 font-black text-lg">Đang mở thế giới Bé Học Vui...</p>
@@ -518,17 +518,17 @@ export function App() {
   const activeBiome = stage ? Math.min(2, Math.floor((stage.number - 1) / 5)) : 0;
 
   return (
-    <div className="mc-shell min-h-screen flex justify-center sm:py-3 sm:px-3">
+    <div className="mc-shell h-dvh max-h-dvh w-full overflow-hidden flex justify-center sm:py-3 sm:px-3">
       <ConfettiBurst active={confettiActive} />
 
-      {/* MOBILE / TABLET MINECRAFT VOXEL GAME SHELL */}
+      {/* MOBILE / TABLET MINECRAFT VOXEL GAME SHELL (Rigid locked frame, only <main> scrolls internally) */}
       <div
-        className={`mc-frame relative w-full min-h-dvh sm:min-h-[calc(100vh-24px)] sm:rounded-[2rem] sm:border-[5px] overflow-hidden flex flex-col transition-all duration-300 ${
+        className={`mc-frame relative w-full h-full max-h-full sm:rounded-[2rem] sm:border-[5px] overflow-hidden flex flex-col transition-all duration-300 ${
           isWideView ? 'sm:max-w-[920px]' : 'sm:max-w-[560px] md:max-w-[700px]'
         }`}
       >
         {/* TOP MINECRAFT WOOD/STONE HUD BAR (Candy Crush layout × Voxel 3D) */}
-        <header className="mc-topbar sticky top-0 z-30 px-3 sm:px-5 py-2">
+        <header className="mc-topbar shrink-0 z-30 px-3 sm:px-5 py-2">
           <div className="flex items-center justify-between gap-2">
             {/* Left: Sound + Streak Heart Pill */}
             <div className="flex items-center gap-1.5 sm:gap-2">
@@ -649,7 +649,7 @@ export function App() {
         {/* MAIN SCROLLABLE VIEWPORT */}
         <main
           ref={mainViewportRef}
-          className={`flex-1 overflow-y-auto ${activeLesson || showBubbleGame || activeFeature ? 'pb-8 sm:pb-6' : activeTab === 'map' ? 'pb-20 sm:pb-0' : 'pb-28 sm:pb-6'}`}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-6"
         >
           <Suspense
             fallback={
@@ -815,7 +815,7 @@ export function App() {
 
         {/* BOTTOM MINECRAFT 3-TAB DOCK (hidden on mobile during active lesson/minigame for full vertical room & zero accidental tab taps) */}
         <nav
-          className={`mc-bottombar fixed sm:sticky bottom-0 inset-x-0 z-30 px-2 py-1.5 ${
+          className={`mc-bottombar shrink-0 z-30 px-2 py-1.5 ${
             activeLesson || showBubbleGame || activeFeature ? 'hidden sm:block' : ''
           }`}
         >
