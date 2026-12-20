@@ -34,9 +34,90 @@ try {
   const { generateDynamicMathQuestions, createCarryMathLesson } = await vite.ssrLoadModule('/src/data/mathGenerator.ts');
   const { createInteractivePracticeLesson } = await vite.ssrLoadModule('/src/data/examGenerator.ts');
   const { VERTICAL_SLICE_LESSONS } = await vite.ssrLoadModule('/src/data/verticalSlices.ts');
-  const { buildMasteryVariant } = await vite.ssrLoadModule('/src/utils/tutorHelper.ts');
-  const { getPromptSpeechPayload } = await vite.ssrLoadModule('/src/utils/speech.ts');
+  const {
+    buildMasteryVariant,
+    buildQuickLearnExample,
+    buildSmartKeyPoints,
+    buildStepByStepCoaching,
+  } = await vite.ssrLoadModule('/src/utils/tutorHelper.ts');
+  const {
+    getPromptSpeechPayload,
+    splitBilingualSegments,
+    isSpeakableEnglishOption,
+    getEnglishPronunciationTarget,
+  } = await vite.ssrLoadModule('/src/utils/speech.ts');
   const { installViewportZoomLock } = await vite.ssrLoadModule('/src/utils/viewportLock.ts');
+
+  // Verify bilingual speech segmentation & tutor coaching quality
+  {
+    const seg1 = splitBilingualSegments('Nghĩa của từ "Red" là gì?', 'vi-VN', 'english');
+    assert.equal(seg1.length, 3);
+    assert.deepEqual(seg1.map((s) => s.lang), ['vi-VN', 'en-US', 'vi-VN']);
+    assert.equal(seg1[1].text, 'Red');
+
+    const seg2 = splitBilingualSegments(
+      'Hoàn thành câu: "This is my ___." (Đây là bố của mình)',
+      'vi-VN',
+      'english'
+    );
+    assert.equal(seg2[1].lang, 'en-US');
+    assert.ok(seg2[1].text.includes('blank') && !seg2[1].text.includes('chỗ chấm'));
+
+    const seg3 = splitBilingualSegments(
+      'Chọn từ KHÁC LOẠI (Odd one out) trong nhóm: apple, banana, orange, cat',
+      'vi-VN',
+      'english'
+    );
+    assert.ok(seg3.some((s) => s.lang === 'en-US' && s.text.includes('apple')));
+
+    const vnSeg = splitBilingualSegments('Tìm từ trái nghĩa với từ "nhanh":', 'vi-VN', 'vietnamese');
+    assert.equal(vnSeg.length, 1);
+    assert.equal(vnSeg[0].lang, 'vi-VN');
+
+    assert.equal(isSpeakableEnglishOption('Hello!', 'Khi gặp bạn mới...'), true);
+    assert.equal(isSpeakableEnglishOption('Màu đỏ', 'Nghĩa của từ "Red" là gì?'), false);
+    assert.equal(isSpeakableEnglishOption('aple', 'Cách viết tiếng Anh nào ĐÚNG chính tả cho nghĩa "quả táo"?'), false);
+
+    assert.equal(
+      getEnglishPronunciationTarget({
+        prompt: 'Hoàn thành câu: "This is my ___."',
+        correctAnswer: 'dad',
+      }),
+      'This is my dad.'
+    );
+
+    // Verify specific mistake diagnosis (English option meaning + Math carry/order-of-ops)
+    const enCoach = buildStepByStepCoaching(
+      {
+        id: 't1',
+        type: 'choice',
+        prompt: 'Con vật này trong Tiếng Anh gọi là gì?',
+        options: ['Dog', 'Cat', 'Duck', 'Fish'],
+        correctAnswer: 'Cat',
+        hint: 'Chú mèo kêu meo meo',
+        explanation: '"Cat" là con mèo.',
+      },
+      'Dog',
+      'english'
+    );
+    assert.ok(enCoach.mistakeNote.includes('con chó'), 'English coaching must explain what chosen wrong word means');
+
+    const mathCarryCoach = buildStepByStepCoaching(
+      {
+        id: 't2',
+        type: 'choice',
+        prompt: 'Tính: 37 + 25 = ?',
+        options: ['52', '62', '63', '72'],
+        correctAnswer: '62',
+        hint: '',
+        explanation: '37 + 25 = 62.',
+      },
+      '52',
+      'math'
+    );
+    assert.ok(mathCarryCoach.mistakeNote.includes('CÓ NHỚ'), 'Math coaching must detect forgotten carry');
+    assert.ok(mathCarryCoach.steps.length >= 2, 'Bare arithmetic explanation must auto-expand into steps');
+  }
 
   // Verify viewport zoom lock event handlers (pinch, 2-finger touch, Ctrl+wheel, Ctrl+/-, double-tap background vs button)
   {
@@ -125,6 +206,10 @@ try {
       for (const st of journey(g, s, 100)) {
         if (st.activity !== 'lesson') continue;
         const lesson = st.build();
+        const ex = buildQuickLearnExample(lesson);
+        assert.ok(ex.steps.length >= 2 && ex.finalAnswer.length > 0, `Thiếu ví dụ mẫu tại g${g}-${s}-st${st.number}`);
+        const kp = buildSmartKeyPoints(lesson);
+        assert.ok(kp.length >= 2 && !kp[0].startsWith('Chủ đề Ải '), `Lời giảng đầu bài còn chung chung tại g${g}-${s}-st${st.number}`);
         lesson.questions.forEach((q, qi) => {
           assertValidQuestion(q, `g${g}-${s}-st${st.number}#Q${qi + 1}`, s, g);
           assertValidQuestion(buildMasteryVariant(q, 1), `retry-g${g}-${s}-st${st.number}#Q${qi + 1}`, s, g);
@@ -278,6 +363,24 @@ try {
   // Verify PWA icons exist
   assert.ok(fs.existsSync(path.join(ROOT, 'public', 'images', 'pwa-icon-192.png')));
   assert.ok(fs.existsSync(path.join(ROOT, 'public', 'images', 'pwa-icon-512.png')));
+
+  // Verify live English & Bilingual Neural TTS endpoints return valid MP3 audio
+  const enTtsRes = await fetch(`${base}/api/tts?lang=en&slow=0&v=4&q=${encodeURIComponent('What color is the sky?')}`);
+  assert.equal(enTtsRes.status, 200);
+  assert.ok((enTtsRes.headers.get('content-type') || '').startsWith('audio/mpeg'));
+  const enBuf = Buffer.from(await enTtsRes.arrayBuffer());
+  assert.ok(enBuf.length > 2000, 'English TTS MP3 buffer too small');
+
+  const biSegs = JSON.stringify([
+    { t: 'Nghĩa của từ', l: 'vi' },
+    { t: 'Red', l: 'en' },
+    { t: 'là gì?', l: 'vi' },
+  ]);
+  const biTtsRes = await fetch(`${base}/api/tts?slow=0&v=4&segs=${encodeURIComponent(biSegs)}`);
+  assert.equal(biTtsRes.status, 200);
+  assert.ok((biTtsRes.headers.get('content-type') || '').startsWith('audio/mpeg'));
+  const biBuf = Buffer.from(await biTtsRes.arrayBuffer());
+  assert.ok(biBuf.length > 4000, 'Bilingual merged TTS MP3 buffer too small');
 } finally {
   srv.kill();
   for (const ext of ['', '-wal', '-shm']) {

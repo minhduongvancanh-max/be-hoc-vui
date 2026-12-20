@@ -226,28 +226,28 @@ const GRAMMAR_BY_GRADE: Record<Grade, GrammarItem[]> = {
     { sentence: 'Hello! My name ___ Bim.', answer: 'is', distractors: ['am', 'are', 'have'], hint: '"My name" là danh từ số ít.', explain: 'Mẫu câu giới thiệu tên chuẩn là "My name is...".' },
   ],
   2: [
-    { sentence: 'She ___ my sister.', answer: 'is', distractors: ['am', 'are', 'have'], hint: 'Chủ ngữ "She" (cô ấy) là ngôi thứ 3 số ít.', explain: '"She" luôn đi với động từ to be "is".' },
-    { sentence: 'They ___ playing in the garden.', answer: 'are', distractors: ['is', 'am', 'has'], hint: 'Chủ ngữ "They" (họ) là số nhiều.', explain: '"They" là số nhiều nên đi với "are".' },
-    { sentence: 'There ___ two balls in the box.', answer: 'are', distractors: ['is', 'am', 'be'], hint: '"two balls" (2 quả bóng) là số nhiều.', explain: 'Với danh từ số nhiều ta dùng "There are...".' },
-    { sentence: 'There ___ a kite in the sky.', answer: 'is', distractors: ['are', 'am', 'were'], hint: '"a kite" (1 con diều) là số ít.', explain: 'Với danh từ số ít ta dùng "There is...".' },
-    { sentence: 'Can you ride a bike? — Yes, I ___.', answer: 'can', distractors: ['am', 'do', 'is'], hint: 'Câu hỏi bắt đầu bằng "Can you...?" thì trả lời bằng trợ động từ nào?', explain: 'Hỏi bằng "Can" thì trả lời ngắn "Yes, I can.".' },
-    { sentence: 'I ___ like rainy days.', answer: "don't", distractors: ["doesn't", "isn't", "aren't"], hint: 'Phủ định với chủ ngữ "I" ở thì hiện tại đơn dùng gì?', explain: 'Mẫu câu không thích là "I don\'t like...".' },
+    { sentence: 'She ___ my sister.', answer: 'is', distractors: ['am', 'are', 'have'], hint: '"She" (cô ấy) chỉ 1 người nên luôn đi với "is" nhé!', explain: '"She" luôn đi với "is" ("She is my sister." = Cô ấy là chị/em gái mình).' },
+    { sentence: 'They ___ playing in the garden.', answer: 'are', distractors: ['is', 'am', 'has'], hint: '"They" (họ) chỉ nhiều người nên đi với "are" nhé!', explain: '"They" là số nhiều nên đi với "are" ("They are playing..." = Họ đang chơi...).' },
+    { sentence: 'There ___ two balls in the box.', answer: 'are', distractors: ['is', 'am', 'be'], hint: '"two balls" là 2 quả bóng (số nhiều từ 2 trở lên) nên dùng "There are".', explain: 'Có từ 2 đồ vật trở lên ta dùng "There are..." (Có 2 quả bóng trong hộp).' },
+    { sentence: 'There ___ a kite in the sky.', answer: 'is', distractors: ['are', 'am', 'were'], hint: '"a kite" là 1 con diều (số ít) nên dùng "There is".', explain: 'Chỉ có 1 vật ta dùng "There is..." (Có 1 con diều trên bầu trời).' },
+    { sentence: 'Can you ride a bike? — Yes, I ___.', answer: 'can', distractors: ['am', 'do', 'is'], hint: 'Câu hỏi bắt đầu bằng chữ "Can" thì câu trả lời ngắn cũng lặp lại chữ "can"!', explain: 'Hỏi "Can you...?" thì trả lời "Yes, I can." (Có, mình biết đạp xe).' },
+    { sentence: 'I ___ like rainy days.', answer: "don't", distractors: ["doesn't", "isn't", "aren't"], hint: 'Muốn nói "Mình không thích..." bằng tiếng Anh, ta nói "I ___ like...".', explain: 'Mẫu câu nói không thích với "I" là "I don\'t like...".' },
   ],
   3: [
-    { sentence: 'He ___ a cute rabbit.', answer: 'has', distractors: ['have', 'is', 'are'], hint: 'Chủ ngữ "He" là ngôi thứ 3 số ít.', explain: 'Với He/She/It, động từ "có" chia là "has".' },
-    { sentence: 'We ___ Maths and English today.', answer: 'have', distractors: ['has', 'is', 'am'], hint: 'Chủ ngữ "We" là số nhiều.', explain: 'Với I/You/We/They ta dùng "have".' },
-    { sentence: 'The book is ___ the table.', answer: 'on', distractors: ['at', 'to', 'for'], hint: 'Quyển sách đặt ở trên bề mặt cái bàn dùng giới từ nào?', explain: '"on the table" nghĩa là ở trên mặt bàn.' },
-    { sentence: '___ you like swimming?', answer: 'Do', distractors: ['Does', 'Is', 'Are'], hint: 'Câu hỏi Yes/No ở hiện tại đơn với chủ ngữ "you" dùng trợ động từ nào?', explain: 'Với "you" ta dùng "Do you like...?".' },
-    { sentence: 'Where ___ the library?', answer: 'is', distractors: ['are', 'am', 'do'], hint: '"the library" (thư viện) là danh từ số ít.', explain: 'Hỏi vị trí một địa điểm số ít dùng "Where is...?".' },
-    { sentence: 'My hobby is ___ pictures.', answer: 'painting', distractors: ['paint', 'paints', 'painted'], hint: 'Sau "My hobby is..." dùng động từ dạng V-ing.', explain: 'Cấu trúc nói sở thích là "My hobby is + V-ing".' },
+    { sentence: 'He ___ a cute rabbit.', answer: 'has', distractors: ['have', 'is', 'are'], hint: '"He" (cậu ấy — 1 người) khi nói "có" thì dùng "has" (còn I/You/We/They mới dùng "have").', explain: 'Với He / She / It, từ "có" chia là "has" ("He has a cute rabbit." = Cậu ấy có một chú thỏ xinh).' },
+    { sentence: 'We ___ Maths and English today.', answer: 'have', distractors: ['has', 'is', 'am'], hint: '"We" (chúng mình — nhiều người) khi nói "có tiết học" thì dùng "have".', explain: 'Với I / You / We / They ta dùng "have" (Hôm nay chúng mình có môn Toán và Tiếng Anh).' },
+    { sentence: 'The book is ___ the table.', answer: 'on', distractors: ['at', 'to', 'for'], hint: 'Quyển sách nằm ở TRÊN mặt bàn thì dùng từ chỉ vị trí nào?', explain: '"on the table" nghĩa là ở trên mặt bàn.' },
+    { sentence: '___ you like swimming?', answer: 'Do', distractors: ['Does', 'Is', 'Are'], hint: 'Khi hỏi bạn "Bạn có thích... không?" với chữ "you", đầu câu luôn dùng "Do"!', explain: 'Mẫu câu hỏi sở thích quen thuộc: "Do you like swimming?" (Bạn có thích bơi không?).' },
+    { sentence: 'Where ___ the library?', answer: 'is', distractors: ['are', 'am', 'do'], hint: '"the library" (thư viện) chỉ 1 địa điểm nên đi với "is".', explain: 'Hỏi vị trí 1 nơi chốn dùng "Where is...?" (Thư viện ở đâu?).' },
+    { sentence: 'My hobby is ___ pictures.', answer: 'painting', distractors: ['paint', 'paints', 'painted'], hint: 'Sau cụm "My hobby is..." (Sở thích của mình là...), động từ luôn thêm đuôi "-ing"!', explain: 'Nói về sở thích ta dùng "My hobby is + động từ đuôi -ing" ("painting pictures" = vẽ tranh).' },
   ],
   4: [
-    { sentence: 'She is ___ a comic book now.', answer: 'reading', distractors: ['read', 'reads', 'to read'], hint: 'Có từ "now" (bây giờ) -> thì Hiện tại tiếp diễn.', explain: 'Thì Hiện tại tiếp diễn có công thức: am/is/are + V-ing ("is reading").' },
-    { sentence: 'What time ___ you get up?', answer: 'do', distractors: ['does', 'is', 'are'], hint: 'Chủ ngữ "you" đi với trợ động từ nào?', explain: 'Mẫu câu hỏi giờ làm việc hằng ngày là "What time do you...?".' },
-    { sentence: 'I would ___ some orange juice, please.', answer: 'like', distractors: ['likes', 'liking', 'liked'], hint: 'Sau động từ khuyết thiếu "would" dùng động từ nguyên mẫu.', explain: 'Cấu trúc gọi đồ lịch sự là "I would like...".' },
-    { sentence: 'My father works ___ a hospital.', answer: 'in', distractors: ['on', 'under', 'between'], hint: 'Làm việc bên trong bệnh viện dùng giới từ nào?', explain: 'Cụm từ chuẩn là "work in a hospital".' },
-    { sentence: 'We go to school ___ Monday.', answer: 'on', distractors: ['in', 'at', 'to'], hint: 'Trước các ngày trong tuần (Monday, Tuesday...) dùng giới từ gì?', explain: 'Trước ngày trong tuần luôn dùng giới từ "on".' },
-    { sentence: 'I get up ___ six o\'clock every morning.', answer: 'at', distractors: ['on', 'in', 'by'], hint: 'Trước giờ giấc cụ thể (six o\'clock) dùng giới từ gì?', explain: 'Trước giờ cụ thể luôn dùng giới từ "at".' },
+    { sentence: 'She is ___ a comic book now.', answer: 'reading', distractors: ['read', 'reads', 'to read'], hint: 'Có chữ "now" (ngay bây giờ) và đã có "is" rồi → chọn động từ có đuôi "-ing"!', explain: 'Việc đang làm ngay lúc này dùng "am / is / are + động từ đuôi -ing" ("is reading" = đang đọc).' },
+    { sentence: 'What time ___ you get up?', answer: 'do', distractors: ['does', 'is', 'are'], hint: 'Câu hỏi giờ đi với "you" luôn mượn chữ "do" ("What time do you...?").', explain: '"What time do you get up?" nghĩa là "Bạn thức dậy lúc mấy giờ?".' },
+    { sentence: 'I would ___ some orange juice, please.', answer: 'like', distractors: ['likes', 'liking', 'liked'], hint: 'Sau chữ "would" luôn dùng động từ giữ nguyên không thêm đuôi ("I would like...").', explain: '"I would like..." là cách nói lịch sự khi gọi đồ uống ("Mình muốn một ít nước cam ép").' },
+    { sentence: 'My father works ___ a hospital.', answer: 'in', distractors: ['on', 'under', 'between'], hint: 'Làm việc ở BÊN TRONG bệnh viện thì dùng giới từ chỉ bên trong nào?', explain: 'Làm việc trong bệnh viện dùng "work in a hospital".' },
+    { sentence: 'We go to school ___ Monday.', answer: 'on', distractors: ['in', 'at', 'to'], hint: 'Mẹo nhớ giới từ thời gian: giờ dùng "at", thứ trong tuần (Monday) dùng "on", tháng/mùa dùng "in"!', explain: 'Trước các thứ trong tuần luôn dùng "on" ("on Monday" = vào Thứ Hai).' },
+    { sentence: 'I get up ___ six o\'clock every morning.', answer: 'at', distractors: ['on', 'in', 'by'], hint: 'Mẹo nhớ nhanh: đứng trước giờ giấc cụ thể (six o\'clock) luôn dùng "at"!', explain: 'Trước giờ cụ thể luôn dùng "at" ("at six o\'clock" = lúc 6 giờ đúng).' },
   ],
   5: [
     { sentence: 'We ___ the museum last Sunday.', answer: 'visited', distractors: ['visit', 'visits', 'visiting'], hint: 'Có cụm "last Sunday" (Chủ nhật tuần trước) -> thì Quá khứ đơn.', explain: 'Thì Quá khứ đơn của động từ có quy tắc "visit" là "visited".' },
@@ -352,8 +352,8 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `"${item.vi}" trong tiếng Anh viết là gì?`,
         options: rng.shuffle(enOpts),
         correctAnswer: item.en,
-        hint: `Từ thuộc chủ đề "${item.topic}", bắt đầu bằng chữ "${item.en[0].toUpperCase()}".`,
-        explanation: `"${item.vi}" trong tiếng Anh là "${item.en}".`,
+        hint: `Từ này thuộc nhóm "${item.topic}", bắt đầu bằng chữ "${item.en[0].toUpperCase()}". Con có thể bấm loa 🔊 ở từng đáp án để nghe phát âm nhé!`,
+        explanation: `"${item.vi}" trong tiếng Anh là "${item.en}" (Ví dụ: "${item.example}").`,
         speechLang: 'vi-VN',
       });
     }
@@ -366,8 +366,8 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Điền từ tiếng Anh thích hợp (${item.vi}): "${blankSentence}"`,
         options: rng.shuffle(enOpts),
         correctAnswer: item.en,
-        hint: `Tìm từ tiếng Anh có nghĩa là "${item.vi}".`,
-        explanation: `Câu hoàn chỉnh: "${item.example}" ("${item.en}" = ${item.vi}).`,
+        hint: `Chỗ trống cần từ tiếng Anh mang nghĩa "${item.vi}" (bắt đầu bằng chữ "${item.en[0].toUpperCase()}").`,
+        explanation: `Câu hoàn chỉnh: "${item.example}" ("${item.en}" nghĩa là "${item.vi}").`,
         speechLang: 'en-US',
       });
     }
@@ -384,13 +384,14 @@ function buildGradePool(grade: Grade): Question[] {
       }
       const letterOpts = Array.from(new Set([masked.missing, ...distLetters]));
       if (letterOpts.length === 4) {
+        const isVowel = 'aeiou'.includes(masked.missing.toLowerCase());
         pushUnique({
           type: 'choice',
           prompt: `Điền chữ cái còn thiếu cho từ "${masked.masked}" (nghĩa: ${item.vi}):`,
           options: rng.shuffle(letterOpts),
           correctAnswer: masked.missing,
-          hint: `Đánh vần lại từ tiếng Anh chỉ "${item.vi}".`,
-          explanation: `Điền chữ "${masked.missing}" ta được từ đúng "${item.en}" (${item.vi}).`,
+          hint: `Từ tiếng Anh chỉ "${item.vi}" có ${item.en.length} chữ cái; chữ còn thiếu ở giữa là một ${isVowel ? 'nguyên âm (a, e, i, o, u)' : 'phụ âm'}.`,
+          explanation: `Điền chữ "${masked.missing}" vào "${masked.masked}" ta được từ "${item.en}" (${item.vi}).`,
           speechLang: 'vi-VN',
         });
       }
@@ -405,7 +406,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Từ "${item.en}" (${item.vi}) thuộc nhóm chủ đề nào sau đây?`,
         options: rng.shuffle(topicOpts),
         correctAnswer: item.topic,
-        hint: `Nghĩa của "${item.en}" là "${item.vi}".`,
+        hint: `Nghĩ xem "${item.vi}" dùng để làm gì hoặc xuất hiện ở đâu để xếp vào đúng nhóm chủ đề nhé!`,
         explanation: `"${item.en}" (${item.vi}) thuộc chủ đề "${item.topic}".`,
         speechLang: 'vi-VN',
       });
@@ -482,8 +483,8 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `${who} muốn nói "${item.vi}" bằng tiếng Anh. ${who} nên chọn từ nào?`,
         options: rng.shuffle(enOpts),
         correctAnswer: item.en,
-        hint: `Từ thuộc chủ đề "${item.topic}".`,
-        explanation: `"${item.vi}" trong tiếng Anh là "${item.en}".`,
+        hint: `Từ chỉ "${item.vi}" thuộc chủ đề ${item.topic} và bắt đầu bằng chữ "${item.en[0].toUpperCase()}". Bấm 🔊 ở từng đáp án để nghe thử nhé!`,
+        explanation: `"${item.vi}" trong tiếng Anh là "${item.en}" (Ví dụ: "${item.example}").`,
         speechLang: 'vi-VN',
       });
     }
@@ -598,8 +599,8 @@ function buildGradePool(grade: Grade): Question[] {
           prompt: `Cách viết tiếng Anh nào ĐÚNG chính tả cho nghĩa "${item.vi}"?`,
           options: rng.shuffle(spOpts),
           correctAnswer: item.en,
-          hint: `Đọc kỹ từng chữ cái của từ chỉ "${item.vi}".`,
-          explanation: `Cách viết đúng là "${item.en}" (${item.vi}).`,
+          hint: `Từ đúng của "${item.vi}" có đúng ${item.en.length} chữ cái, bắt đầu bằng "${item.en[0]}" và kết thúc bằng "${item.en[item.en.length - 1]}".`,
+          explanation: `Cách viết đúng chính tả là "${item.en}" (nghĩa là "${item.vi}").`,
           speechLang: 'vi-VN',
         });
       }

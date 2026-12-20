@@ -1,4 +1,5 @@
 import { Grade, Question, SubjectId } from '../../types';
+import { explainTwoNumberArithmetic } from '../../utils/tutorHelper';
 import { generateVietnameseV2Questions } from './vietnameseV2';
 import { generateEnglishV2Questions } from './englishV2';
 
@@ -279,6 +280,7 @@ function buildMathV2Question(
       const a = rng.int(tier === 1 ? 3 : 12, tier === 1 ? 9 : Math.min(55, maxSum - 10));
       const b = rng.int(tier === 1 ? 2 : 11, Math.min(35, maxSum - a));
       const ans = a + b;
+      const stepInfo = explainTwoNumberArithmetic(a, '+', b);
       return {
         id: qid,
         type: 'choice',
@@ -286,14 +288,15 @@ function buildMathV2Question(
         verticalMath: a >= 10 ? { a, b, op: '+' } : undefined,
         options: makeNumericOptions(rng, ans, 6),
         correctAnswer: String(ans),
-        hint: 'Cộng hàng đơn vị trước rồi cộng hàng chục.',
-        explanation: `${a} + ${b} = ${ans}.`,
+        hint: stepInfo.hint,
+        explanation: stepInfo.fullExplanation,
         speechLang: 'vi-VN',
       };
     }
     const a = rng.int(tier === 1 ? 8 : 25, maxSum);
     const b = rng.int(tier === 1 ? 2 : 11, a - 2);
     const ans = a - b;
+    const subInfo = explainTwoNumberArithmetic(a, '-', b);
     return {
       id: qid,
       type: 'choice',
@@ -301,8 +304,8 @@ function buildMathV2Question(
       verticalMath: a >= 10 ? { a, b, op: '-' } : undefined,
       options: makeNumericOptions(rng, ans, 6),
       correctAnswer: String(ans),
-      hint: 'Trừ hàng đơn vị trước rồi trừ hàng chục.',
-      explanation: `${a} - ${b} = ${ans}.`,
+      hint: subInfo.hint,
+      explanation: subInfo.fullExplanation,
       speechLang: 'vi-VN',
     };
   }
@@ -401,6 +404,7 @@ function buildMathV2Question(
     const b = rng.int(45, 290);
     const isAdd = pattern === 5;
     const ans = isAdd ? a + b : a - b;
+    const colInfo = explainTwoNumberArithmetic(a, isAdd ? '+' : '-', b);
     return {
       id: qid,
       type: 'choice',
@@ -408,8 +412,8 @@ function buildMathV2Question(
       verticalMath: { a, b, op: isAdd ? '+' : '-' },
       options: makeNumericOptions(rng, ans, 12),
       correctAnswer: String(ans),
-      hint: `Tính lần lượt từ hàng đơn vị, hàng chục đến hàng trăm.`,
-      explanation: `${a} ${isAdd ? '+' : '-'} ${b} = ${ans}.`,
+      hint: colInfo.hint,
+      explanation: colInfo.fullExplanation,
       speechLang: 'vi-VN',
     };
   }
@@ -603,28 +607,35 @@ function buildMathV2Question(
   if (pattern === 0) {
     // Số thập phân (dùng dấu phẩy thập phân chuẩn SGK Toán Lớp 5 Việt Nam)
     const fmtViDec = (n: number | string) => String(n).replace('.', ',');
-    const a = rng.int(12, 85) / 10;
-    const b = rng.int(11, 65) / 10;
+    const aTenths = rng.int(12, 85);
+    const bTenths = rng.int(11, 65);
     const isAdd = slot % 2 === 0;
-    const big = Math.max(a, b);
-    const small = Math.min(a, b);
+    const bigT = Math.max(aTenths, bTenths);
+    const smallT = Math.min(aTenths, bTenths);
+    const big = bigT / 10;
+    const small = smallT / 10;
     const ans = Number((isAdd ? big + small : big - small).toFixed(1));
     const bigVi = fmtViDec(big);
     const smallVi = fmtViDec(small);
     const ansVi = fmtViDec(ans);
+    const t1 = bigT % 10;
+    const t2 = smallT % 10;
+    const decHint = isAdd
+      ? `Đặt dấu phẩy thẳng cột. Cộng phần mười trước: ${t1} + ${t2} = ${t1 + t2}${t1 + t2 >= 10 ? ` (viết ${(t1 + t2) % 10}, nhớ 1 sang phần nguyên)` : ''}, rồi cộng phần nguyên nhé!`
+      : `Đặt dấu phẩy thẳng cột. Trừ phần mười trước: ${t1 < t2 ? `${t1} mượn 10 là ${t1 + 10} - ${t2} = ${t1 + 10 - t2} (nhớ bớt 1 ở phần nguyên)` : `${t1} - ${t2} = ${t1 - t2}`}, rồi trừ phần nguyên nhé!`;
     return {
       id: qid,
       type: 'choice',
       prompt: `Tính số thập phân: ${bigVi} ${isAdd ? '+' : '-'} ${smallVi} = ?`,
       options: makeNumericOptions(rng, ans, 8, false, 1).map(fmtViDec),
       correctAnswer: ansVi,
-      hint: `Đặt dấu phẩy thẳng cột rồi ${isAdd ? 'cộng' : 'trừ'} như số tự nhiên.`,
-      explanation: `${bigVi} ${isAdd ? '+' : '-'} ${smallVi} = ${ansVi}.`,
+      hint: decHint,
+      explanation: `Đặt dấu phẩy thẳng cột và tính từ phần mười sang phần nguyên: ${bigVi} ${isAdd ? '+' : '-'} ${smallVi} = ${ansVi}.`,
       speechLang: 'vi-VN',
     };
   }
   if (pattern === 1) {
-    // Toán chuyển động (s = v × t hoặc v = s : t)
+    // Toán chuyển động (Quãng đường = Vận tốc × Thời gian)
     const v = rng.pick([30, 36, 40, 45, 50, 60]);
     const t = rng.int(2, 5);
     const s = v * t;
@@ -637,8 +648,12 @@ function buildMathV2Question(
         : `Một xe đi với vận tốc ${v} km/giờ trong ${t} giờ. Quãng đường xe đi được là bao nhiêu km?`,
       options: makeNumericOptions(rng, askSpeed ? v : s, 10),
       correctAnswer: String(askSpeed ? v : s),
-      hint: askSpeed ? `Vận tốc = Quãng đường : Thời gian.` : `Quãng đường = Vận tốc × Thời gian.`,
-      explanation: askSpeed ? `v = ${s} : ${t} = ${v} (km/giờ).` : `s = ${v} × ${t} = ${s} (km).`,
+      hint: askSpeed
+        ? `Muốn tìm vận tốc (mỗi giờ đi bao nhiêu km), con lấy Quãng đường (${s}) chia cho Thời gian (${t}).`
+        : `Mỗi giờ xe đi được ${v} km, đi trong ${t} giờ nên con lấy Vận tốc (${v}) nhân với Thời gian (${t}).`,
+      explanation: askSpeed
+        ? `Vận tốc = Quãng đường : Thời gian = ${s} : ${t} = ${v} (km/giờ).`
+        : `Quãng đường = Vận tốc × Thời gian = ${v} × ${t} = ${s} (km).`,
       speechLang: 'vi-VN',
     };
   }
@@ -655,8 +670,8 @@ function buildMathV2Question(
       prompt: `Tổng hai số là ${sum}, tỉ số của hai số là ${p1}/${p2}. Tìm số bé:`,
       options: makeNumericOptions(rng, small, 8),
       correctAnswer: String(small),
-      hint: `Tổng số phần bằng nhau là ${p1} + ${p2} = ${p1 + p2} phần. Tìm giá trị 1 phần rồi nhân ${p1}.`,
-      explanation: `1 phần = ${sum} : ${p1 + p2} = ${unit}. Số bé = ${unit} × ${p1} = ${small}.`,
+      hint: `Bước 1: Tổng số phần bằng nhau là ${p1} + ${p2} = ${p1 + p2} phần. Bước 2: Lấy ${sum} chia ${p1 + p2} để tìm 1 phần, rồi nhân ${p1} nhé!`,
+      explanation: `Tổng số phần = ${p1} + ${p2} = ${p1 + p2}. Giá trị 1 phần = ${sum} : ${p1 + p2} = ${unit}. Số bé = ${unit} × ${p1} = ${small}.`,
       speechLang: 'vi-VN',
     };
   }
@@ -672,8 +687,8 @@ function buildMathV2Question(
       prompt: `Tính thể tích khối hộp chữ nhật có dài ${l} dm, rộng ${w} dm, cao ${h} dm (đơn vị dm³):`,
       options: makeNumericOptions(rng, vol, 15),
       correctAnswer: String(vol),
-      hint: `Thể tích = dài × rộng × cao.`,
-      explanation: `V = ${l} × ${w} × ${h} = ${vol} (dm³).`,
+      hint: `Thể tích hình hộp chữ nhật = Chiều dài × Chiều rộng × Chiều cao: lấy ${l} × ${w} = ${l * w}, rồi nhân tiếp với ${h}!`,
+      explanation: `Thể tích = ${l} × ${w} × ${h} = ${l * w} × ${h} = ${vol} (dm³).`,
       speechLang: 'vi-VN',
     };
   }

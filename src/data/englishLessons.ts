@@ -24,7 +24,7 @@ export const englishLessons: Lesson[] = [
         prompt: 'Khi gặp bạn mới, bé nói "Xin chào" bằng Tiếng Anh như thế nào?',
         options: ['Hello!', 'Goodbye!', 'Thank you!', 'Sorry!'],
         correctAnswer: 'Hello!',
-        hint: 'Bắt đầu bằng chữ H.',
+        hint: '"Goodbye!" là tạm biệt, "Thank you!" là cảm ơn, "Sorry!" là xin lỗi. Vậy lời chào khi mới gặp bạn là từ nào nhỉ?',
         explanation: '"Hello!" hoặc "Hi!" nghĩa là Xin chào.',
         speechText: 'Hello!',
         speechLang: 'en-US',
@@ -107,7 +107,7 @@ export const englishLessons: Lesson[] = [
       {
         id: 'e1s2-2',
         type: 'choice',
-        prompt: 'Từ "Mother" (hoặc Mom) chỉ ai trong gia đình?',
+        prompt: 'Từ "Mother" (hoặc "Mom") chỉ ai trong gia đình?',
         options: ['Bố', 'Mẹ', 'Ông', 'Anh trai'],
         correctAnswer: 'Mẹ',
         hint: 'Người luôn yêu thương và chăm sóc bé.',
@@ -172,7 +172,7 @@ export const englishLessons: Lesson[] = [
         prompt: 'Từ nào bắt đầu bằng chữ cái "B"?',
         options: ['Apple', 'Ball', 'Cat', 'Dog'],
         correctAnswer: 'Ball',
-        hint: 'B for B...',
+        hint: 'Nhìn chữ cái đầu tiên của 4 từ bên dưới (Apple, Ball, Cat, Dog), từ nào có chữ "B" đứng đầu nhỉ?',
         explanation: '"Ball" (quả bóng) bắt đầu bằng chữ cái B.',
         speechText: 'B is for ball',
         speechLang: 'en-US',
@@ -501,7 +501,7 @@ export const englishLessons: Lesson[] = [
         prompt: 'Từ nào có nghĩa là "cục tẩy / gôm"?',
         options: ['Eraser', 'Ruler', 'Pencil case', 'School bag'],
         correctAnswer: 'Eraser',
-        hint: 'Hoặc còn gọi là "rubber".',
+        hint: '"Ruler" là thước kẻ, "Pencil case" là hộp bút, "School bag" là cặp sách. Vậy cục tẩy là từ còn lại bắt đầu bằng chữ E!',
         explanation: '"Eraser" nghĩa là cục tẩy.',
         speechText: 'Eraser',
         speechLang: 'en-US',
@@ -602,8 +602,8 @@ export const englishLessons: Lesson[] = [
     durationMinutes: 8,
     curriculumTag: 'Nâng cao · Lớp 3',
     keyPoints: [
-      'Thì hiện tại tiếp diễn (hành động đang xảy ra): S + am/is/are + V-ing.',
-      'Ví dụ: She is reading a book. / They are playing football.',
+      'Diễn tả việc đang làm ngay lúc này: Chủ ngữ + am / is / are + động từ thêm đuôi "-ing".',
+      'Ví dụ: "She is reading a book." (Cô ấy đang đọc sách) / "They are playing football." (Họ đang đá bóng).',
     ],
     questions: [
       {
@@ -661,8 +661,8 @@ export const englishLessons: Lesson[] = [
         prompt: 'Tìm từ có phần gạch chân phát âm KHÁC (chữ "a"):',
         options: ['cake', 'cat', 'bag', 'hat'],
         correctAnswer: 'cake',
-        hint: 'Đọc to: cake /keɪk/ vs cat /kæt/, bag /bæɡ/, hat /hæt/.',
-        explanation: '"cake" phát âm là /eɪ/, còn cat, bag, hat phát âm là /æ/.',
+        hint: 'Bấm loa 🔊 ở từng đáp án để nghe: chữ "a" trong 3 từ đọc gần giống âm "e/a ngắn", riêng 1 từ đọc là âm "ây"!',
+        explanation: 'Chữ "a" trong "cake" đọc là âm "ây", còn trong "cat", "bag", "hat" đều đọc là âm "a ngắn".',
         speechText: 'cake, cat, bag, hat',
         speechLang: 'en-US',
       },
@@ -755,8 +755,8 @@ export const englishLessons: Lesson[] = [
     durationMinutes: 8,
     curriculumTag: 'Chuẩn GDPT 2018 · Lớp 4',
     keyPoints: [
-      'Khả năng: S + can / can\'t + V (nguyên mẫu). Ví dụ: I can swim, but I can\'t skate.',
-      'Quá khứ của động từ "to be": I/He/She/It + was; You/We/They + were.',
+      'Nói khả năng biết làm gì: "I can + động từ giữ nguyên" (Ví dụ: "I can swim, but I can\'t skate.").',
+      'Quá khứ "đã ở đâu": I / He / She / It đi với "was"; You / We / They đi với "were".',
     ],
     questions: [
       {
@@ -906,9 +906,9 @@ export const englishLessons: Lesson[] = [
     durationMinutes: 9,
     curriculumTag: 'Chuẩn GDPT 2018 · Lớp 5',
     keyPoints: [
-      'Quá khứ đơn: V-ed (visited, played) hoặc bất quy tắc (go → went, see → saw, eat → ate).',
-      'Câu hỏi quá khứ đơn: Did + S + V (nguyên mẫu)?',
-      'Tương lai đơn: S + will + V (nguyên mẫu) cho dự định, dự đoán tương lai.',
+      'Việc đã qua (Quá khứ đơn): động từ thêm đuôi "-ed" (visited, played) hoặc đổi sang từ quá khứ (go → went, see → saw, eat → ate).',
+      'Câu hỏi ở quá khứ: dùng "Did" đầu câu và động từ chính giữ nguyên (Ví dụ: "Did she take photos?").',
+      'Việc sẽ làm (Tương lai đơn): dùng "will + động từ giữ nguyên" (Ví dụ: "We will visit Ha Long Bay.").',
     ],
     questions: [
       {

@@ -10,7 +10,7 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { isTrainStage } from '../utils/stageGame';
 import { persistPlayDraft, readPlayDraft, useStageEvents } from '../utils/playSession';
 import { createClientEventId } from '../utils/attemptQueue';
-import { getPromptSpeechPayload, speakText, stopSpeaking } from '../utils/speech';
+import { getEnglishPronunciationTarget, getPromptSpeechPayload, speakText, stopSpeaking } from '../utils/speech';
 import { buildStepByStepCoaching } from '../utils/tutorHelper';
 import { TrainSwitch } from './TrainSwitch';
 
@@ -482,7 +482,7 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
                 type="button"
                 onClick={() => {
                   const payload = getPromptSpeechPayload(currentRound, subject);
-                  void speakText(payload.text, payload.lang, 0.95);
+                  void speakText(payload.text, payload.lang, 0.95, { subject });
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 font-extrabold text-[11px] hover:bg-sky-100 cursor-pointer"
               >
@@ -492,26 +492,55 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
                 type="button"
                 onClick={() => {
                   const payload = getPromptSpeechPayload(currentRound, subject);
-                  void speakText(payload.text, payload.lang, 0.7);
+                  void speakText(payload.text, payload.lang, 0.7, { subject });
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-extrabold text-[11px] hover:bg-amber-100 cursor-pointer"
               >
                 🐢 Đọc chậm
               </button>
             </div>
-            {coaching && (
-              <section ref={coachingPanel} tabIndex={-1} aria-label="Bim giải thích" className="mt-2 p-3 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-sm text-left space-y-2">
-                <p><strong>Vì sao sai</strong><br />{coaching.mistakeNote}</p>
-                <div><strong>Gợi ý / Cách làm</strong>{coaching.steps.map((step, i) => <p key={i}>{step}</p>)}</div>
-                <p><strong>Đáp án đúng</strong><br />{currentRound.correctAnswer}</p>
-                <button type="button" className="p-2 font-bold" onClick={() => void speakText(coaching.spokenScript)}>🔊 Nghe Bim giảng</button>
-                <button type="button" className="w-full rounded-xl p-3 bg-sky-700 font-black text-white" onClick={() => {
+            {coaching && (() => {
+              const enTarget = subject === 'english' ? getEnglishPronunciationTarget(currentRound) : null;
+              return (
+              <section ref={coachingPanel} tabIndex={-1} aria-label="Bim giải thích" className="mt-2 p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-sm text-left space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-black text-amber-950">🐲 Bim mách nhỏ dễ hiểu:</span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {enTarget && (
+                      <button
+                        type="button"
+                        className="px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer"
+                        onClick={() => void speakText(enTarget, 'en-US', 0.9, { subject: 'english' })}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" /> Phát âm chuẩn
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="px-2.5 py-1 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer"
+                      onClick={() => void speakText(coaching.spokenScript, 'vi-VN', 0.96, { subject })}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" /> Nghe Bim giảng
+                    </button>
+                  </div>
+                </div>
+                <p className="font-bold text-rose-800 leading-relaxed">💡 {coaching.mistakeNote}</p>
+                <div className="space-y-1 text-slate-800 font-semibold">
+                  {coaching.steps.map((step, i) => <p key={i}>👉 {step}</p>)}
+                </div>
+                <div>
+                  <span className="inline-block px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 font-black">
+                    ✅ Đáp án đúng: {currentRound.correctAnswer}
+                  </span>
+                </div>
+                <button type="button" className="w-full rounded-xl p-3 bg-sky-700 hover:bg-sky-800 font-black text-white cursor-pointer" onClick={() => {
                   stopSpeaking();
                   if (!isRelaxedMode && hearts <= 0) void finishGame(scoreRef.current, 45 - timeLeft);
                   else advanceRound();
                 }}>Con hiểu rồi — Sang câu tiếp</button>
               </section>
-            )}
+              );
+            })()}
           </div>
 
           {train ? (

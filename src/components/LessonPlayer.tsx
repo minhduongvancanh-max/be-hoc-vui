@@ -17,7 +17,14 @@ import { Lesson, Question } from '../types';
 import './LessonWorld.css';
 import { SUBJECTS } from '../data/curriculum';
 import { playCorrectSound, playGentleBoong, playSuccessFanfare, unlockAudio } from '../utils/sound';
-import { getPromptSpeechPayload, speakText, stopSpeaking, unlockSpeechAudio } from '../utils/speech';
+import {
+  getEnglishPronunciationTarget,
+  getPromptSpeechPayload,
+  isSpeakableEnglishOption,
+  speakText,
+  stopSpeaking,
+  unlockSpeechAudio,
+} from '../utils/speech';
 import { ConfettiBurst } from './ConfettiBurst';
 import { MathVisualAid } from './MathVisualAid';
 import { ScratchpadModal } from './ScratchpadModal';
@@ -34,6 +41,7 @@ import { createClientEventId, enqueueAndSyncAttempt } from '../utils/attemptQueu
 import {
   buildMasteryVariant,
   buildQuickLearnExample,
+  buildSmartKeyPoints,
   buildStepByStepCoaching,
   CoachingBreakdown,
 } from '../utils/tutorHelper';
@@ -184,7 +192,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   // Pedagogical Mastery Loop & Worked Example states
   const quickExample = useMemo(() => buildQuickLearnExample(lesson), [lesson]);
-  const [introStepIdx, setIntroStepIdx] = useState<number>(draft.introStepIdx ?? 1);
+  const smartKeyPoints = useMemo(() => buildSmartKeyPoints(lesson), [lesson]);
+  const [introStepIdx] = useState<number>(draft.introStepIdx ?? 2);
   const [coachingBreakdown, setCoachingBreakdown] = useState<CoachingBreakdown | null>(draft.coachingBreakdown ?? null);
   const [inMasteryRetry, setInMasteryRetry] = useState<boolean>(draft.inMasteryRetry ?? false);
   const [masteryQueue, setMasteryQueue] = useState<{ question: Question; retryCount: number }[]>(draft.masteryQueue ?? []);
@@ -291,6 +300,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     const estMs = Math.min(8000, Math.max(1200, text.length * 45));
     audioDurationMsRef.current += estMs;
     speakText(text, lang, customRate ?? (lang === 'en-US' ? 0.92 : 0.98), {
+      subject: lesson.subject,
       onStart: () => setIsSpeaking(true),
       onEnd: () => {
         setIsSpeaking(false);
@@ -545,6 +555,12 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         if (autoRead) speak(line, 'vi-VN');
       } else {
         setBimFeedback({ mood: 'clap', line: 'Đúng rồi! Bim vỗ tay cho bạn!' });
+        if (autoRead && lesson.subject === 'english') {
+          const enTarget = getEnglishPronunciationTarget(currentQ);
+          if (enTarget) {
+            speak(enTarget, 'en-US');
+          }
+        }
       }
       if (lesson.isReview && onResolveWrong) {
         onResolveWrong(currentQ.id);
@@ -800,7 +816,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 onClick={() => {
                   unlockAudio();
                   unlockSpeechAudio();
-                  const script = `${lesson.title}. ${lesson.keyPoints.join('. ')}`;
+                  const script = `${lesson.title}. ${smartKeyPoints.join(' ')}`;
                   speak(script, 'vi-VN');
                 }}
                 className="min-h-[44px] px-4 py-2 rounded-2xl bg-white border-2 border-teal-300 text-teal-800 font-black text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer shadow-2xs active:scale-95"
@@ -810,7 +826,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               </button>
             </div>
             <ul className="space-y-2.5">
-              {lesson.keyPoints.map((point, idx) => (
+              {smartKeyPoints.map((point, idx) => (
                 <li key={idx} className="flex items-start gap-2.5 text-slate-700 text-base leading-relaxed">
                   <span className="w-6 h-6 rounded-full bg-white text-slate-700 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
                     {idx + 1}
@@ -821,13 +837,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </ul>
           </div>
 
-          {/* Worked Example Card: Học nhanh cùng Bim */}
+          {/* Worked Example Card: Học nhanh cùng Bim (compact 2-step view, no forced clicks!) */}
           {!lesson.isExam && (
             <div className="rounded-2xl p-5 border-2 border-amber-200 bg-amber-50/70 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="font-black text-amber-950 text-base flex items-center gap-2">
                   <span>🐲</span>
-                  <span>Học nhanh cùng Bim · {quickExample.title}</span>
+                  <span>Ví dụ dễ hiểu cùng Bim · {quickExample.title}</span>
                 </div>
                 <button
                   type="button"
@@ -835,7 +851,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     unlockAudio();
                     unlockSpeechAudio();
                     speak(
-                      `${quickExample.samplePrompt}. ${quickExample.steps.join(' ')}. Kết quả là ${quickExample.finalAnswer}.`,
+                      `${quickExample.samplePrompt}. ${quickExample.steps.join(' ')}. Đáp án là ${quickExample.finalAnswer}.`,
                       'vi-VN'
                     );
                   }}
@@ -849,28 +865,18 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 {quickExample.samplePrompt}
               </p>
               <ol className="space-y-2">
-                {quickExample.steps.slice(0, introStepIdx).map((st, idx) => (
+                {quickExample.steps.map((st, idx) => (
                   <li
                     key={idx}
-                    className="p-2.5 rounded-xl bg-white/90 border border-amber-100 text-sm sm:text-base font-bold text-slate-700 animate-pop"
+                    className="p-2.5 rounded-xl bg-white/90 border border-amber-100 text-sm sm:text-base font-bold text-slate-700"
                   >
                     {st}
                   </li>
                 ))}
               </ol>
-              {introStepIdx < quickExample.steps.length ? (
-                <button
-                  type="button"
-                  onClick={() => setIntroStepIdx((v) => Math.min(quickExample.steps.length, v + 1))}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm cursor-pointer transition-colors"
-                >
-                  Xem bước tiếp theo ({introStepIdx}/{quickExample.steps.length}) →
-                </button>
-              ) : (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-black text-sm">
-                  ✅ Kết quả mẫu: {quickExample.finalAnswer} — Con sẵn sàng tự làm bài rồi!
-                </div>
-              )}
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-black text-sm">
+                ✅ Đáp án mẫu: {quickExample.finalAnswer}
+              </div>
             </div>
           )}
 
@@ -880,19 +886,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </div>
             <button
               type="button"
-              disabled={!lesson.isExam && !lesson.isReview && introStepIdx < quickExample.steps.length}
               onClick={startQuiz}
-              className={`btn-3d btn-shine px-8 py-4 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`btn-3d btn-shine px-8 py-4 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2 shadow-md cursor-pointer ${
                 lesson.isExam
                   ? 'bg-violet-600 border-violet-800'
                   : 'bg-sky-500 border-sky-700'
               }`}
             >
-              {lesson.timeLimitSeconds
-                ? 'Bắt đầu tính giờ'
-                : !lesson.isExam && !lesson.isReview && introStepIdx < quickExample.steps.length
-                ? 'Xem hết ví dụ mẫu để bắt đầu'
-                : 'Con hiểu cách làm rồi — Bắt đầu!'}
+              {lesson.timeLimitSeconds ? 'Bắt đầu tính giờ' : 'Bắt đầu làm bài!'}
               <ArrowRight className="w-5 h-5" />
             </button>
           </div>
@@ -1131,13 +1132,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             )}
           </div>
 
-          {/* TYPE 1: CHOICE (3D Tactile Game Buttons) */}
+          {/* TYPE 1: CHOICE (3D Tactile Game Buttons + Native English Option Speaker) */}
           {currentQ.type === 'choice' && currentQ.options && (
-            <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${isChecked ? 'pointer-events-none' : ''}`}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {currentQ.options.map((opt, idx) => {
                 const letter = String.fromCharCode(65 + idx);
                 const isSelected = selectedAnswer === opt;
                 const isRightOption = opt === currentQ.correctAnswer;
+                const canSpeakOption =
+                  lesson.subject === 'english' &&
+                  !lesson.isExam &&
+                  isSpeakableEnglishOption(opt, currentQ.prompt);
                 const badgeColors = [
                   'bg-sky-500 text-white',
                   'bg-amber-500 text-white',
@@ -1161,22 +1166,40 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 }
 
                 return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={isChecked}
-                    onClick={(event) => checkAnswer(event.currentTarget, opt)}
-                    className={`min-h-[60px] p-4 sm:p-5 rounded-2xl text-left font-extrabold text-base sm:text-lg flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-default ${cardStyle}`}
-                  >
-                    <span
-                      className={`w-10 h-10 rounded-xl font-black text-base flex items-center justify-center shrink-0 shadow-2xs ${
-                        badgeColors[idx % badgeColors.length]
-                      }`}
+                  <div key={opt} className="relative flex items-stretch">
+                    <button
+                      type="button"
+                      disabled={isChecked}
+                      onClick={(event) => checkAnswer(event.currentTarget, opt)}
+                      className={`w-full min-h-[60px] p-4 sm:p-5 ${canSpeakOption ? 'pr-14' : ''} rounded-2xl text-left font-extrabold text-base sm:text-lg flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-default ${cardStyle}`}
                     >
-                      {letter}
-                    </span>
-                    <span className="leading-snug">{opt}</span>
-                  </button>
+                      <span
+                        className={`w-10 h-10 rounded-xl font-black text-base flex items-center justify-center shrink-0 shadow-2xs ${
+                          badgeColors[idx % badgeColors.length]
+                        }`}
+                      >
+                        {letter}
+                      </span>
+                      <span className="leading-snug">{opt}</span>
+                    </button>
+                    {canSpeakOption && (
+                      <button
+                        type="button"
+                        data-no-tap-next="true"
+                        aria-label={`Nghe phát âm ${opt}`}
+                        title={`Nghe phát âm chuẩn: ${opt}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          unlockAudio();
+                          unlockSpeechAudio();
+                          speak(opt.replace(/\s*\/\s*/g, ', '), 'en-US');
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 flex items-center justify-center shadow-2xs cursor-pointer active:scale-95 transition-transform"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -1360,19 +1383,32 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   className="inline-flex items-center gap-2 text-sm font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 px-4 py-2 rounded-xl transition-colors cursor-pointer"
                 >
                   <Lightbulb className="w-4 h-4" />
-                  Xem gợi ý nhẹ
+                  Xem gợi ý dễ hiểu
                 </button>
               ) : (
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm sm:text-base font-semibold flex items-start gap-2.5">
-                  <Lightbulb className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                  <span>{currentQ.hint}</span>
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm sm:text-base font-semibold flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Lightbulb className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{currentQ.hint}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speak(currentQ.hint, 'vi-VN')}
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    Nghe
+                  </button>
                 </div>
               )}
             </div>
           )}
 
           {/* Feedback & Step-by-step Coaching Panel */}
-          {isChecked && (
+          {isChecked && (() => {
+            const enTarget =
+              lesson.subject === 'english' ? getEnglishPronunciationTarget(currentQ) : null;
+            return (
             <div
               ref={coachingPanelRef}
               className={`p-5 rounded-3xl border-2 space-y-3 animate-slide-up shadow-md scroll-mb-8 ${
@@ -1383,16 +1419,29 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             >
               {isCorrect ? (
                 <>
-                  <div className="flex items-center gap-2 font-black text-lg">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                    <span>
-                      {inMasteryRetry
-                        ? 'Chuẩn rồi! Con đã hiểu và tự làm đúng!'
-                        : 'Chính xác! Bé làm giỏi lắm!'}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 font-black text-lg">
+                      <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                      <span>
+                        {inMasteryRetry
+                          ? 'Chuẩn rồi! Con đã hiểu và tự làm đúng!'
+                          : 'Chính xác! Bé làm giỏi lắm!'}
+                      </span>
+                    </div>
+                    {enTarget && (
+                      <button
+                        type="button"
+                        data-no-tap-next="true"
+                        onClick={() => speak(enTarget, 'en-US')}
+                        className="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Nghe phát âm chuẩn
+                      </button>
+                    )}
                   </div>
-                  <p className="text-sm sm:text-base font-semibold opacity-90 leading-relaxed">
-                    💡 Giải thích: {currentQ.explanation}
+                  <p className="text-sm sm:text-base font-semibold opacity-95 leading-relaxed">
+                    💡 {currentQ.explanation}
                   </p>
                   <div className="pt-1 flex items-center justify-center">
                     <p
@@ -1424,55 +1473,54 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               ) : (
                 <>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 font-black text-lg text-amber-950">
-                      <Lightbulb className="w-6 h-6 text-amber-700 shrink-0" />
-                      <span>Cùng Bim xem kỹ để hiểu bài nhé!</span>
+                    <div className="flex items-center gap-2 font-black text-base sm:text-lg text-amber-950">
+                      <span className="text-xl" aria-hidden="true">🐲</span>
+                      <span>Bim mách nhỏ thật dễ hiểu nè!</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speak(
-                          coachingBreakdown?.spokenScript ||
-                            `Đáp án đúng là ${currentQ.correctAnswer}. ${currentQ.explanation}`,
-                          'vi-VN'
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      Nghe Bim giảng lại
-                    </button>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {enTarget && (
+                        <button
+                          type="button"
+                          onClick={() => speak(enTarget, 'en-US')}
+                          className="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-300 text-sky-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                          Phát âm chuẩn
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speak(
+                            coachingBreakdown?.spokenScript ||
+                              `Đáp án đúng là ${currentQ.correctAnswer}. ${currentQ.explanation}`,
+                            'vi-VN'
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Nghe Bim giảng
+                      </button>
+                    </div>
                   </div>
 
-                  {/* 3-Part Pedagogical Breakdown */}
-                  <div className="space-y-2 text-sm sm:text-base">
-                    <div className="p-3 rounded-2xl bg-white/90 border border-amber-200">
-                      <p className="text-xs font-black uppercase tracking-wide text-rose-700 mb-0.5">
-                        1. Con đang nhầm ở đâu
-                      </p>
-                      <p className="font-bold text-slate-800">
-                        {coachingBreakdown?.mistakeNote || 'Con chọn chưa khớp đáp án đúng.'}
-                      </p>
+                  {/* Clean, Child-Friendly Coaching Card */}
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-white/95 border border-amber-200 space-y-2.5 text-sm sm:text-base">
+                    <p className="font-bold text-rose-800 leading-relaxed">
+                      💡 {coachingBreakdown?.mistakeNote || 'Con chọn chưa khớp đáp án đúng rồi.'}
+                    </p>
+                    <div className="pt-2 border-t border-amber-100 space-y-1.5">
+                      {(coachingBreakdown?.steps || [currentQ.explanation]).map((st, i) => (
+                        <p key={i} className="font-semibold text-slate-800 leading-relaxed">
+                          👉 {st}
+                        </p>
+                      ))}
                     </div>
-
-                    <div className="p-3 rounded-2xl bg-white/90 border border-amber-200">
-                      <p className="text-xs font-black uppercase tracking-wide text-sky-700 mb-1">
-                        2. Cách làm đúng từng bước
-                      </p>
-                      <ul className="space-y-1 font-semibold text-slate-800 list-disc pl-5">
-                        {(coachingBreakdown?.steps || [currentQ.explanation]).map((st, i) => (
-                          <li key={i}>{st}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-300">
-                      <p className="text-xs font-black uppercase tracking-wide text-emerald-700 mb-0.5">
-                        3. Đáp án đúng
-                      </p>
-                      <p className="font-black text-emerald-900 text-base sm:text-lg">
-                        {coachingBreakdown?.correctAnswer || currentQ.correctAnswer}
-                      </p>
+                    <div className="pt-1">
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 font-black text-sm sm:text-base">
+                        ✅ Đáp án đúng: {coachingBreakdown?.correctAnswer || currentQ.correctAnswer}
+                      </span>
                     </div>
                   </div>
 
@@ -1496,7 +1544,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </>
               )}
             </div>
-          )}
+            );
+          })()}
         </div>
       )}
 

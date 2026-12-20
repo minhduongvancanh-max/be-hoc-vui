@@ -158,6 +158,7 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
     const payload = getPromptSpeechPayload(currentQ, currentQ.subject);
     setIsSpeaking(true);
     void speakText(payload.text, payload.lang, rate, {
+      subject: currentQ.subject,
       onStart: () => setIsSpeaking(true),
       onEnd: () => setIsSpeaking(false),
     });

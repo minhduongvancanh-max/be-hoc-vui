@@ -1,6 +1,6 @@
-// Only cache public static files and synthesized lesson audio.
+// Only cache public static files and high-quality neural lesson audio (never cache no-store fallback audio).
 const PREFIX = 'behocvui-public-';
-const CACHE = PREFIX + 'v7';
+const CACHE = PREFIX + 'v8';
 const MAX_ENTRIES = 220;
 
 self.addEventListener('install', () => {
@@ -33,7 +33,9 @@ self.addEventListener('fetch', event => {
 
     const response = await fetch(request);
     const type = response.headers.get('content-type') || '';
-    if (response.status === 200 && (audio ? type.startsWith('audio/') : /javascript|css|image\/|font\//.test(type))) {
+    const cacheControl = response.headers.get('cache-control') || '';
+    const allowCache = !/no-store/i.test(cacheControl);
+    if (response.status === 200 && allowCache && (audio ? type.startsWith('audio/') : /javascript|css|image\/|font\//.test(type))) {
       const copy = response.clone();
       event.waitUntil((async () => {
         await cache.put(request, copy);

@@ -1,4 +1,5 @@
 import { CarryDifficulty, Grade, Lesson, Question } from '../types';
+import { explainTwoNumberArithmetic } from '../utils/tutorHelper';
 
 function randInt(min: number, max: number) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -38,6 +39,7 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
         const a = randInt(5, 11);
         const b = randInt(3, 9);
         const ans = a + b;
+        const step = explainTwoNumberArithmetic(a, '+', b);
         questions.push({
           id: qid,
           type: 'choice',
@@ -45,21 +47,22 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
           tenFrame: { a, b, op: '+' },
           options: makeNumericOptions(ans, 4),
           correctAnswer: String(ans),
-          hint: `Bé đếm tiến thêm ${b} đơn vị từ số ${a} nhé.`,
-          explanation: `${a} + ${b} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       } else if (i % 3 === 1) {
         const a = randInt(12, 19);
         const b = randInt(2, 9);
         const ans = a - b;
+        const step = explainTwoNumberArithmetic(a, '-', b);
         questions.push({
           id: qid,
           type: 'input',
           prompt: `Điền số thích hợp: ${a} - ${b} = ...`,
           correctAnswer: String(ans),
-          hint: `Đếm lùi ${b} bước từ ${a}.`,
-          explanation: `${a} - ${b} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       } else {
@@ -70,14 +73,15 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
         const a = a1 * 10 + a0;
         const b = b1 * 10 + b0;
         const ans = a + b;
+        const step = explainTwoNumberArithmetic(a, '+', b);
         questions.push({
           id: qid,
           type: 'choice',
           prompt: `Tính không nhớ: ${a} + ${b} = ?`,
           options: makeNumericOptions(ans, 10),
           correctAnswer: String(ans),
-          hint: `Cộng đơn vị (${a0} + ${b0}) rồi cộng chục (${a1} + ${b1}).`,
-          explanation: `${a} + ${b} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       }
@@ -86,6 +90,7 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
         const a = randInt(25, 68);
         const b = randInt(15, 29);
         const ans = a + b;
+        const step = explainTwoNumberArithmetic(a, '+', b);
         questions.push({
           id: qid,
           type: 'choice',
@@ -93,27 +98,29 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
           verticalMath: { a, b, op: '+' },
           options: makeNumericOptions(ans, 9),
           correctAnswer: String(ans),
-          hint: 'Cộng hàng đơn vị trước, nếu lớn hơn hoặc bằng 10 thì nhớ 1 sang hàng chục.',
-          explanation: `${a} + ${b} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       } else if (i % 3 === 1) {
         const factor = Math.random() < 0.5 ? 2 : 5;
         const n = randInt(3, 9);
         const ans = factor * n;
+        const step = explainTwoNumberArithmetic(factor, '×', n);
         questions.push({
           id: qid,
           type: 'input',
           prompt: `Tính theo bảng nhân ${factor}: ${factor} × ${n} = ...`,
           correctAnswer: String(ans),
-          hint: `Nhẩm bảng nhân ${factor}: ${factor} nhân ${n}.`,
-          explanation: `${factor} × ${n} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       } else {
         const a = randInt(52, 95);
         const b = randInt(16, 39);
         const ans = a - b;
+        const step = explainTwoNumberArithmetic(a, '-', b);
         questions.push({
           id: qid,
           type: 'choice',
@@ -121,8 +128,8 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
           verticalMath: { a, b, op: '-' },
           options: makeNumericOptions(ans, 8),
           correctAnswer: String(ans),
-          hint: 'Đặt tính thẳng cột, mượn 1 chục nếu hàng đơn vị bị trừ nhỏ hơn.',
-          explanation: `${a} - ${b} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       }
@@ -160,14 +167,15 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
         const a = randInt(112, 234);
         const b = randInt(2, 4);
         const ans = a * b;
+        const step = explainTwoNumberArithmetic(a, '×', b);
         questions.push({
           id: qid,
           type: 'choice',
           prompt: `Tính: ${a} × ${b} = ?`,
           options: makeNumericOptions(ans, 25),
           correctAnswer: String(ans),
-          hint: `Nhân lần lượt từ hàng đơn vị, chục, trăm với ${b}.`,
-          explanation: `${a} × ${b} = ${ans}.`,
+          hint: step.hint,
+          explanation: step.fullExplanation,
           speechLang: 'vi-VN',
         });
       }
@@ -258,8 +266,8 @@ export function generateDynamicMathQuestions(grade: Grade, count = 6): Question[
           prompt: `Một ô tô đi với vận tốc ${v} km/giờ trong ${t} giờ. Quãng đường đi được là bao nhiêu km?`,
           options: makeNumericOptions(s, 20),
           correctAnswer: String(s),
-          hint: 'Công thức chuyển động đều: S = v × t.',
-          explanation: `Quãng đường S = ${v} × ${t} = ${s} (km).`,
+          hint: `Mỗi giờ ô tô đi được ${v} km, đi trong ${t} giờ nên lấy Vận tốc (${v}) nhân Thời gian (${t}).`,
+          explanation: `Quãng đường = Vận tốc × Thời gian = ${v} × ${t} = ${s} (km).`,
           speechLang: 'vi-VN',
         });
       }

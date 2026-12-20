@@ -201,18 +201,18 @@ const SPELL_ITEMS: Record<Grade, SpellItem[]> = {
 
 const ANTONYM_PAIRS: Record<Grade, PairItem[]> = {
   1: [
-    { a: 'cao', b: 'thấp', explain: '"cao" và "thấp" là hai từ trái nghĩa chỉ chiều cao.' },
-    { a: 'to', b: 'nhỏ', explain: '"to" và "nhỏ" trái nghĩa nhau về kích thước.' },
-    { a: 'nóng', b: 'lạnh', explain: '"nóng" và "lạnh" trái nghĩa nhau về nhiệt độ.' },
-    { a: 'sáng', b: 'tối', explain: 'Ban ngày trời sáng, ban đêm trời tối.' },
-    { a: 'nhanh', b: 'chậm', explain: 'Thỏ chạy nhanh, rùa đi chậm.' },
-    { a: 'vui', b: 'buồn', explain: '"vui" và "buồn" là hai cảm xúc trái ngược nhau.' },
-    { a: 'mới', b: 'cũ', explain: 'Quyển vở mới trái nghĩa với quyển vở cũ.' },
-    { a: 'sạch', b: 'bẩn', explain: 'Rửa tay cho sạch, không để tay bẩn.' },
-    { a: 'dài', b: 'ngắn', explain: 'Thước kẻ dài trái nghĩa với bút chì ngắn.' },
-    { a: 'nặng', b: 'nhẹ', explain: 'Hòn đá nặng trái nghĩa với chiếc lông chim nhẹ.' },
-    { a: 'đóng', b: 'mở', explain: 'Đóng cửa và mở cửa là hai hành động trái ngược.' },
-    { a: 'gần', b: 'xa', explain: 'Nhà gần trường trái nghĩa với nhà xa trường.' },
+    { a: 'cao', b: 'thấp', explain: 'Cây dừa vươn rất cao, trái ngược với ngọn cỏ dưới sân rất thấp.' },
+    { a: 'to', b: 'nhỏ', explain: 'Chú voi rất to, trái ngược với chú kiến bé xíu rất nhỏ.' },
+    { a: 'nóng', b: 'lạnh', explain: 'Mùa hè trời nắng nóng, trái ngược với mùa đông gió lạnh.' },
+    { a: 'sáng', b: 'tối', explain: 'Ban ngày bầu trời sáng, ban đêm bầu trời tối.' },
+    { a: 'nhanh', b: 'chậm', explain: 'Thỏ chạy rất nhanh, còn rùa bò rất chậm.' },
+    { a: 'vui', b: 'buồn', explain: 'Được khen thì em rất vui, trái ngược với tâm trạng buồn.' },
+    { a: 'mới', b: 'cũ', explain: 'Quyển vở mới tinh trái nghĩa với quyển vở đã cũ.' },
+    { a: 'sạch', b: 'bẩn', explain: 'Rửa tay cho sạch sẽ, không để tay lấm bẩn.' },
+    { a: 'dài', b: 'ngắn', explain: 'Chiếc thước kẻ dài trái nghĩa với mẩu bút chì ngắn.' },
+    { a: 'nặng', b: 'nhẹ', explain: 'Hòn đá rất nặng, còn chiếc lông chim rất nhẹ.' },
+    { a: 'đóng', b: 'mở', explain: 'Đóng cửa lại trái ngược với mở cửa ra.' },
+    { a: 'gần', b: 'xa', explain: 'Nhà ở gần trường trái nghĩa với nhà ở xa trường.' },
   ],
   2: [
     { a: 'chăm chỉ', b: 'lười biếng', explain: 'Chăm chỉ học bài trái nghĩa với lười biếng.' },
@@ -489,6 +489,48 @@ const EXTRA_SPELL_CONTEXTS = [
 
 const cachedPools = new Map<Grade, Question[]>();
 
+function buildFriendlySpellHint(item: SpellItem): string {
+  const r = item.rule.toLowerCase();
+  if (r.includes('đứng trước')) {
+    return `Mẹo dễ nhớ: Chỉ trước i, e, ê mới viết k, gh, ngh; còn trước a, o, ô, ơ, u, ư luôn viết c, g, ng (${item.rule})!`;
+  }
+  if (r.includes('thanh hỏi') || r.includes('thanh ngã')) {
+    return `Mẹo dấu thanh: Dấu hỏi (?) đọc giọng trầm xuống rồi đi lên nhẹ; dấu ngã (~) đọc cao và nhấn nhẹ ở giữa. Con đọc to từng từ xem từ nào đúng nghĩa "${item.meaning}" nhé!`;
+  }
+  if (r.includes('s và x') || r.includes('x và s')) {
+    return `Mẹo phát âm: Âm "s" đọc cong đầu lưỡi (như ngôi sao, dòng sông); âm "x" đọc nhẹ không cong lưỡi (như xe đạp, xinh xắn). Đọc to từ chỉ "${item.meaning}" nhé!`;
+  }
+  if (r.includes('tr và ch') || r.includes('ch và tr')) {
+    return `Mẹo phát âm: Âm "tr" đọc cong lưỡi (như mặt trăng, con trâu); âm "ch" đọc nhẹ (như chăm chỉ, chú chó). Đọc chậm từ chỉ "${item.meaning}" nhé!`;
+  }
+  if (r.includes('l và n') || r.includes('n và l')) {
+    return `Mẹo phát âm: Âm "l" cong đầu lưỡi chạm vòm miệng (như lá cây, lấp lánh); âm "n" đặt thẳng lưỡi (như nồi cơm, nắng ấm).`;
+  }
+  if (r.includes('ươn') || r.includes('ân')) {
+    return `Mẹo vần cuối: Vần có chữ "g" ở cuối (ương, âng) đọc ngân vang mở miệng hơn vần kết thúc bằng "n" (ươn, ân).`;
+  }
+  return `Mẹo nhớ từ: Đọc chậm từng tiếng và ghép từ chỉ "${item.meaning}" vào một câu quen thuộc để nhận ra cách viết đúng nhé!`;
+}
+
+function buildContextualAntonymHint(pair: PairItem, answerWord: string, givenWord: string): string {
+  const escaped = answerWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const masked = pair.explain.replace(new RegExp(escaped, 'gi'), '___');
+  if (masked !== pair.explain) {
+    return `Gợi ý ngữ cảnh: ${masked}`;
+  }
+  return `Trái nghĩa là hai từ ngược nhau (như sáng ↔ tối). Nghĩ xem từ nào có nghĩa ngược hẳn với "${givenWord}" nhé!`;
+}
+
+function buildContextualSynonymHint(pair: PairItem, givenWord: string): string {
+  const otherWord = pair.a === givenWord ? pair.b : pair.a;
+  const escapedOther = otherWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const maskedExplain = pair.explain.replace(new RegExp(escapedOther, 'gi'), '___');
+  if (maskedExplain !== pair.explain) {
+    return `Gợi ý dễ hiểu: ${maskedExplain}`;
+  }
+  return `Thử đặt "${givenWord}" vào một câu quen thuộc rồi xem trong 4 đáp án, từ nào thay vào câu đó mà nghĩa vẫn giữ nguyên nhé!`;
+}
+
 function buildGradePool(grade: Grade): Question[] {
   const cached = cachedPools.get(grade);
   if (cached) return cached;
@@ -526,7 +568,7 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `Từ nào viết ĐÚNG chính tả với nghĩa "${item.meaning}"?`,
       options: rng.shuffle([item.good, item.bad, alt1, alt2]),
       correctAnswer: item.good,
-      hint: `Chú ý quy tắc chính tả: ${item.rule}.`,
+      hint: buildFriendlySpellHint(item),
       explanation: `"${item.good}" viết đúng chính tả (${item.rule}) và có nghĩa là ${item.meaning}.`,
       speechLang: 'vi-VN',
     });
@@ -537,7 +579,7 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `Trong nhóm từ "${item.bad}, ${goodAlt1}, ${goodAlt2}, ${goodAlt3}", từ nào viết SAI chính tả?`,
       options: rng.shuffle([item.bad, goodAlt1, goodAlt2, goodAlt3]),
       correctAnswer: item.bad,
-      hint: `Kiểm tra kỹ âm đầu và dấu thanh (${item.rule}).`,
+      hint: `Có 3 từ viết đúng nghĩa quen thuộc, chỉ có 1 từ mắc lỗi ở chỗ ${item.rule}. Đọc chậm từng từ để phát hiện nhé!`,
       explanation: `Từ viết sai là "${item.bad}", cần sửa lại thành "${item.good}" (${item.rule}).`,
       speechLang: 'vi-VN',
     });
@@ -548,8 +590,8 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `Từ "${item.bad}" đang bị viết sai chính tả. Cách sửa đúng là gì?`,
       options: rng.shuffle([item.good, item.bad, goodAlt1, alt1]),
       correctAnswer: item.good,
-      hint: `Nhớ lại quy tắc: ${item.rule}.`,
-      explanation: `Sửa "${item.bad}" thành "${item.good}" cho đúng chuẩn chính tả tiếng Việt.`,
+      hint: buildFriendlySpellHint(item),
+      explanation: `Sửa "${item.bad}" thành "${item.good}" (nghĩa là ${item.meaning}).`,
       speechLang: 'vi-VN',
     });
 
@@ -565,7 +607,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Từ "${item.good}" có nghĩa là gì?`,
         options: rng.shuffle([item.meaning, ...wrongMeanings]),
         correctAnswer: item.meaning,
-        hint: `Đọc kỹ từ "${item.good}" và liên hệ với đời sống hằng ngày.`,
+        hint: `Thử đặt một câu có từ "${item.good}" trong đời sống hằng ngày rồi đối chiếu với 4 ý bên dưới nhé!`,
         explanation: `"${item.good}" có nghĩa là: ${item.meaning}.`,
         speechLang: 'vi-VN',
       });
@@ -578,8 +620,8 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `${prefix} (Gợi ý: ${item.meaning})`,
       options: rng.shuffle([item.good, item.bad, alt1, alt2]),
       correctAnswer: item.good,
-      hint: `Áp dụng quy tắc: ${item.rule}.`,
-      explanation: `Đáp án đúng là "${item.good}" (${item.rule}).`,
+      hint: buildFriendlySpellHint(item),
+      explanation: `Đáp án đúng là "${item.good}" (nghĩa: ${item.meaning}).`,
       speechLang: 'vi-VN',
     });
   });
@@ -596,7 +638,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Từ nào TRÁI NGHĨA với từ "${pair.a}"?`,
         options: rng.shuffle(opts1),
         correctAnswer: pair.b,
-        hint: `Tìm từ mang ý nghĩa ngược lại hoàn toàn với "${pair.a}".`,
+        hint: buildContextualAntonymHint(pair, pair.b, pair.a),
         explanation: pair.explain,
         speechLang: 'vi-VN',
       });
@@ -612,7 +654,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Từ nào có nghĩa ngược lại với "${pair.b}"?`,
         options: rng.shuffle(opts2),
         correctAnswer: pair.a,
-        hint: `Suy nghĩ xem điều trái ngược với "${pair.b}" là gì.`,
+        hint: buildContextualAntonymHint(pair, pair.a, pair.b),
         explanation: pair.explain,
         speechLang: 'vi-VN',
       });
@@ -624,7 +666,7 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `Điền từ trái nghĩa thích hợp vào chỗ trống: "${pair.a}" trái nghĩa với "___".`,
       options: rng.shuffle(opts1.length === 4 ? opts1 : [pair.b, 'bình thường', 'giống nhau', 'tương tự']),
       correctAnswer: pair.b,
-      hint: `Tìm từ đối lập với "${pair.a}".`,
+      hint: buildContextualAntonymHint(pair, pair.b, pair.a),
       explanation: pair.explain,
       speechLang: 'vi-VN',
     });
@@ -642,7 +684,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Từ nào CÙNG NGHĨA (đồng nghĩa) với từ "${pair.a}"?`,
         options: rng.shuffle(opts1),
         correctAnswer: pair.b,
-        hint: `Tìm từ có ý nghĩa giống hoặc gần giống với "${pair.a}".`,
+        hint: buildContextualSynonymHint(pair, pair.a),
         explanation: pair.explain,
         speechLang: 'vi-VN',
       });
@@ -658,7 +700,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `Em có thể thay thế từ "${pair.b}" bằng từ đồng nghĩa nào dưới đây?`,
         options: rng.shuffle(opts2),
         correctAnswer: pair.a,
-        hint: `Chọn từ có nghĩa tương đương với "${pair.b}".`,
+        hint: buildContextualSynonymHint(pair, pair.b),
         explanation: pair.explain,
         speechLang: 'vi-VN',
       });
@@ -814,7 +856,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `${name} muốn tìm từ trái nghĩa với "${pair.a}" để viết đoạn văn. ${name} nên chọn từ nào?`,
         options: rng.shuffle(opts),
         correctAnswer: pair.b,
-        hint: `Tìm từ mang ý nghĩa đối lập với "${pair.a}".`,
+        hint: buildContextualAntonymHint(pair, pair.b, pair.a),
         explanation: pair.explain,
         speechLang: 'vi-VN',
       });
@@ -833,7 +875,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: `${name} muốn tránh lặp từ "${pair.a}" trong bài văn. Từ đồng nghĩa nào thay thế được?`,
         options: rng.shuffle(opts),
         correctAnswer: pair.b,
-        hint: `Chọn từ có nghĩa giống với "${pair.a}".`,
+        hint: buildContextualSynonymHint(pair, pair.a),
         explanation: pair.explain,
         speechLang: 'vi-VN',
       });
@@ -849,7 +891,7 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `${name} đang chép chính tả từ có nghĩa "${item.meaning}". ${name} cần viết thế nào mới đúng?`,
       options: rng.shuffle([item.good, item.bad, alt1, alt2]),
       correctAnswer: item.good,
-      hint: `Nhớ quy tắc: ${item.rule}.`,
+      hint: buildFriendlySpellHint(item),
       explanation: `Cách viết đúng là "${item.good}" (${item.rule}).`,
       speechLang: 'vi-VN',
     });
@@ -861,7 +903,7 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `Trong bài của ${name} có các từ: "${item.bad}", "${gAlt1}", "${gAlt2}". Từ nào cần sửa lỗi chính tả?`,
       options: rng.shuffle([item.bad, gAlt1, gAlt2]),
       correctAnswer: item.bad,
-      hint: `Kiểm tra kỹ lỗi chính tả theo quy tắc: ${item.rule}.`,
+      hint: `Có 2 từ viết đúng và 1 từ viết sai ở chỗ ${item.rule}. Đọc to từng từ để tìm từ sai nhé!`,
       explanation: `"${item.bad}" viết sai, phải sửa thành "${item.good}".`,
       speechLang: 'vi-VN',
     });
@@ -928,7 +970,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: antonymGroupPrompts[i % antonymGroupPrompts.length],
         options: rng.shuffle(opts),
         correctAnswer: pairStr,
-        hint: 'Cặp từ trái nghĩa gồm hai từ có ý nghĩa ngược nhau hoàn toàn.',
+        hint: 'Ba cặp là hai từ giống nghĩa nhau, chỉ có 1 cặp gồm hai từ NGƯỢC NGHĨA nhau (như cao – thấp, nhanh – chậm)!',
         explanation: target.explain,
         speechLang: 'vi-VN',
       });
@@ -954,7 +996,7 @@ function buildGradePool(grade: Grade): Question[] {
         prompt: synonymGroupPrompts[i % synonymGroupPrompts.length],
         options: rng.shuffle(opts),
         correctAnswer: pairStr,
-        hint: 'Cặp từ đồng nghĩa gồm hai từ có ý nghĩa giống hoặc gần giống nhau.',
+        hint: 'Ba cặp là hai từ ngược nghĩa nhau, chỉ có 1 cặp gồm hai từ CÙNG NGHĨA nhau (có thể thay thế cho nhau)!',
         explanation: target.explain,
         speechLang: 'vi-VN',
       });
@@ -1011,7 +1053,7 @@ function buildGradePool(grade: Grade): Question[] {
       prompt: `Khi kiểm tra vở của ${who}, từ "${item.good}" hay "${item.bad}" viết đúng chính tả?`,
       options: rng.shuffle([item.good, item.bad]),
       correctAnswer: item.good,
-      hint: `Áp dụng quy tắc: ${item.rule}.`,
+      hint: buildFriendlySpellHint(item),
       explanation: `"${item.good}" viết đúng chính tả (${item.rule}).`,
       speechLang: 'vi-VN',
     });
