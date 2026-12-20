@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Clock,
   FileCheck2,
+  PenTool,
   RotateCcw,
   Sparkles,
   Square,
@@ -29,6 +30,7 @@ import {
 import { getPromptSpeechPayload, speakText, stopSpeaking } from '../utils/speech';
 import { playCorrectSound, playSuccessFanfare, playWrongSound } from '../utils/sound';
 import { ConfettiBurst } from './ConfettiBurst';
+import { ScratchpadModal } from './ScratchpadModal';
 
 interface PlacementTestModalProps {
   initialGrade: Grade;
@@ -81,6 +83,8 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [readyGrade, setReadyGrade] = useState<Grade | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [showScratchpad, setShowScratchpad] = useState(false);
+  const [scratchpadSummary, setScratchpadSummary] = useState('');
   const [showReview, setShowReview] = useState(false);
   const [remainingSec, setRemainingSec] = useState(SEMESTER_EXAM_LIMIT_SECONDS);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -621,6 +625,16 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
               >
                 🐢 Đọc chậm
               </button>
+              {currentQ.subject === 'math' && (
+                <button
+                  type="button"
+                  onClick={() => setShowScratchpad(true)}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <PenTool className="w-3.5 h-3.5" />
+                  {scratchpadSummary ? `Nháp: ${scratchpadSummary}` : 'Nháp'}
+                </button>
+              )}
               {isSpeaking && (
                 <button
                   type="button"
@@ -834,6 +848,14 @@ export const PlacementTestModal: React.FC<PlacementTestModalProps> = ({
           </div>
         </div>
       )}
+      <ScratchpadModal
+        open={showScratchpad}
+        promptText={currentQ?.prompt || ''}
+        grade={grade}
+        questionKey={currentQ?.id || `exam-${idx}`}
+        onDraftChange={setScratchpadSummary}
+        onClose={() => setShowScratchpad(false)}
+      />
     </div>
   );
 };

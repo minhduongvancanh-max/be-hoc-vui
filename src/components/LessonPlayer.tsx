@@ -166,6 +166,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [speakingMode, setSpeakingMode] = useState<'normal' | 'slow' | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showScratchpad, setShowScratchpad] = useState(false);
+  const [scratchpadSummary, setScratchpadSummary] = useState('');
   const [listening, setListening] = useState(false);
   const [spokenResult, setSpokenResult] = useState<{ text: string; matched: boolean } | null>(null);
   const [micError, setMicError] = useState('');
@@ -1031,10 +1032,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowScratchpad(true)}
-                  className="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className={`px-2.5 py-1 rounded-xl border font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                    scratchpadSummary
+                      ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                  }`}
                 >
                   <PenTool className="w-3.5 h-3.5" />
-                  Nháp
+                  {scratchpadSummary ? `Nháp: ${scratchpadSummary}` : 'Nháp'}
                 </button>
               )}
 
@@ -1633,10 +1638,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </div>
         </div>
       )}
-      {/* Scratchpad Modal for Touch/Mouse Rough Work */}
+      {/* Smart Math Scratchpad Modal */}
       <ScratchpadModal
         open={showScratchpad}
         promptText={currentQ?.prompt || lesson.title}
+        grade={lesson.grade}
+        questionKey={currentQ?.id || lesson.id}
+        canInsertToInput={Boolean(currentQ && currentQ.type === 'input' && !isChecked)}
+        onDraftChange={setScratchpadSummary}
+        onInsertAnswer={(val) => setInputValue(val)}
         onClose={() => setShowScratchpad(false)}
       />
     </div>

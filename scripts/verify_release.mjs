@@ -47,6 +47,35 @@ try {
     getEnglishPronunciationTarget,
   } = await vite.ssrLoadModule('/src/utils/speech.ts');
   const { installViewportZoomLock } = await vite.ssrLoadModule('/src/utils/viewportLock.ts');
+  const {
+    parsePromptForScratchpad,
+    numberToGridCells,
+    assembleGridNumber,
+    extractResultFromLine,
+  } = await vite.ssrLoadModule('/src/utils/scratchpadHelper.ts');
+
+  // Verify smart touch-friendly Math Scratchpad helper (Beads, Column Math, Decimals, Multi-line)
+  {
+    const g1 = parsePromptForScratchpad('Trên cành có 7 chú chim, bay tới thêm 5 chú chim. Hỏi có mấy chú chim?', 1);
+    assert.equal(g1.defaultTab, 'beads');
+    assert.deepEqual(g1.promptNumbers, ['7', '5']);
+
+    const g2Col = parsePromptForScratchpad('Đặt tính rồi tính: 325 + 148 = ?', 2);
+    assert.equal(g2Col.defaultTab, 'column');
+    assert.deepEqual(g2Col.directColumn, { a: '325', b: '148', op: '+', hasDecimal: false });
+    assert.deepEqual(numberToGridCells('325', false), ['', '', '3', '2', '5']);
+    assert.equal(assembleGridNumber(['', '', '4', '7', '3'], false), '473');
+
+    const g5Dec = parsePromptForScratchpad('Tính số thập phân: 12,6 + 3,8 = ?', 5);
+    assert.equal(g5Dec.defaultTab, 'column');
+    assert.deepEqual(g5Dec.directColumn, { a: '12,6', b: '3,8', op: '+', hasDecimal: true });
+    assert.deepEqual(numberToGridCells('12,6', true), ['', '1', '2', '6', '']);
+    assert.equal(assembleGridNumber(['', '1', '6', '4', ''], true), '16,4');
+
+    const g4Multi = parsePromptForScratchpad('Tính giá trị biểu thức: (15 + 12) × 4 = ?', 4);
+    assert.equal(g4Multi.defaultTab, 'lines');
+    assert.equal(extractResultFromLine('27 × 4 = 108'), '108');
+  }
 
   // Verify bilingual speech segmentation & tutor coaching quality
   {
