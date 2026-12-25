@@ -77,6 +77,38 @@ try {
     assert.equal(extractResultFromLine('27 × 4 = 108'), '108');
   }
 
+  // Verify Anti-Rote-Memorization Same-Format Variant Engine across all 3 subjects & dynamic stages
+  {
+    const birdQ = allLessons.find((l) => l.id === 'math-1-std-1').questions[0];
+    const birdVar = buildMasteryVariant(birdQ, 1, 1, 'math', new Set([birdQ.prompt]), 'test-bird-1');
+    assert.notEqual(birdVar.prompt, birdQ.prompt, 'Math word problem with tenFrame must generate a fresh prompt');
+    assert.ok(birdVar.tenFrame && (birdVar.tenFrame.a !== birdQ.tenFrame.a || birdVar.tenFrame.b !== birdQ.tenFrame.b));
+
+    const rectQ = allLessons.find((l) => l.id === 'math-3-std-2').questions[0];
+    const rectVar = buildMasteryVariant(rectQ, 1, 3, 'math', new Set([rectQ.prompt]), 'test-rect-1');
+    assert.notEqual(rectVar.prompt, rectQ.prompt, 'Rectangle perimeter question must generate fresh dimensions');
+    assert.ok(rectVar.rectVisual && (rectVar.rectVisual.length !== rectQ.rectVisual.length || rectVar.rectVisual.width !== rectQ.rectVisual.width));
+
+    const catQ = allLessons.find((l) => l.id === 'english-1-std-2').questions[0];
+    const catVar = buildMasteryVariant(catQ, 1, 1, 'english', new Set([catQ.prompt]), 'test-cat-1');
+    assert.notEqual(catVar.correctAnswer, catQ.correctAnswer, 'English visual animal question must switch to a different animal');
+    assert.ok(catVar.visual && catVar.visual !== catQ.visual);
+
+    const vnSpellQ = allLessons.find((l) => l.id === 'vietnamese-1-std-1').questions[1];
+    const vnSpellVar = buildMasteryVariant(vnSpellQ, 1, 1, 'vietnamese', new Set([vnSpellQ.prompt]), 'test-vn-1');
+    assert.notEqual(vnSpellVar.prompt, vnSpellQ.prompt, 'Vietnamese c/k/g/gh/ng/ngh question must switch to a fresh word');
+
+    for (const subj of ['math', 'vietnamese', 'english']) {
+      const stagesG2 = journey(2, subj, 100);
+      for (const stageNum of [1, 16]) {
+        const st = stagesG2.find((x) => x.number === stageNum);
+        const run1 = st.build().questions.map((q) => q.prompt).join(' || ');
+        const run2 = st.build().questions.map((q) => q.prompt).join(' || ');
+        assert.notEqual(run1, run2, `Consecutive stage.build() runs must NOT be static on ${subj} stage ${stageNum}`);
+      }
+    }
+  }
+
   // Verify bilingual speech segmentation & tutor coaching quality
   {
     const seg1 = splitBilingualSegments('Nghĩa của từ "Red" là gì?', 'vi-VN', 'english');
@@ -241,7 +273,12 @@ try {
         assert.ok(kp.length >= 2 && !kp[0].startsWith('Chủ đề Ải '), `Lời giảng đầu bài còn chung chung tại g${g}-${s}-st${st.number}`);
         lesson.questions.forEach((q, qi) => {
           assertValidQuestion(q, `g${g}-${s}-st${st.number}#Q${qi + 1}`, s, g);
-          assertValidQuestion(buildMasteryVariant(q, 1), `retry-g${g}-${s}-st${st.number}#Q${qi + 1}`, s, g);
+          assertValidQuestion(
+            buildMasteryVariant(q, 1, g, s, new Set([q.prompt]), `audit-r1-${g}-${s}-${st.number}-${qi}`),
+            `retry-g${g}-${s}-st${st.number}#Q${qi + 1}`,
+            s,
+            g
+          );
         });
       }
     }
@@ -255,7 +292,13 @@ try {
     assert.equal(pt.length, 9);
     pt.forEach((q, i) => assertValidQuestion(q, `place-g${g}#${i}`, q.subject, g));
     const ar = buildWeeklyArenaTest(g, '2026-W51');
+    const arRepeat = buildWeeklyArenaTest(g, '2026-W51');
     assert.equal(ar.length, 10);
+    assert.deepEqual(
+      ar.map((q) => q.prompt),
+      arRepeat.map((q) => q.prompt),
+      `Weekly Arena must remain fair & deterministic for the same week in grade ${g}`
+    );
     ar.forEach((q, i) => assertValidQuestion(q, `arena-g${g}#${i}`, q.subject, g));
     for (const term of EXAM_TERMS) {
       for (const scope of ['all', 'math', 'vietnamese', 'english']) {

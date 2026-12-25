@@ -93,7 +93,7 @@ function pickChoiceQuestion(
   for (const num of candidates) {
     const st = stages.find((s) => s.number === num && s.activity === 'lesson');
     if (!st) continue;
-    const lesson = st.build();
+    const lesson = st.build(`${seedSalt}-st${num}`);
     const standalone = lesson.questions.filter(
       (q) => isStandaloneChoiceQuestion(q) && (!excludePrompts || !excludePrompts.has(q.prompt))
     );

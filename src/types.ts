@@ -163,6 +163,7 @@ export interface Question {
   expectedInteraction?: 'none' | 'ten_frame' | 'fraction_model';
   minReadingUnits?: number;
   isReviewQuestion?: boolean;
+  sourceQuestionId?: string;
   interactiveTenFrame?: InteractiveTenFrameConfig;
   interactiveFraction?: InteractiveFractionConfig;
 }

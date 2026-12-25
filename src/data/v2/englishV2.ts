@@ -620,15 +620,48 @@ function getStageStartIndex(stageNumber: number): number {
   return idx;
 }
 
-export function generateEnglishV2Questions(grade: Grade, stageNumber: number, count: number): Question[] {
+export function getEnglishV2Pool(grade: Grade): Question[] {
+  return buildGradePool(grade);
+}
+
+export function generateEnglishV2Questions(
+  grade: Grade,
+  stageNumber: number,
+  count: number,
+  attemptSeed?: number | string
+): Question[] {
   const pool = buildGradePool(grade);
   const start = getStageStartIndex(stageNumber);
+  if (attemptSeed === undefined) {
+    const results: Question[] = [];
+    for (let i = 0; i < count; i++) {
+      const base = pool[(start + i) % pool.length];
+      results.push({
+        ...base,
+        id: `v2-en-g${grade}-s${stageNumber}-q${i + 1}`,
+      });
+    }
+    return results;
+  }
+
+  const rng = createRng(`en-v2-dyn-g${grade}-s${stageNumber}-${attemptSeed}`);
+  const offset = Math.floor(rng.next() * pool.length);
+  const step = 11;
+  const used = new Set<number>();
   const results: Question[] = [];
-  for (let i = 0; i < count; i++) {
-    const base = pool[(start + i) % pool.length];
+  let cursor = (start + offset) % pool.length;
+  let guard = 0;
+  while (results.length < count && guard < pool.length * 2) {
+    guard++;
+    const idx = cursor % pool.length;
+    cursor += step + Math.floor(rng.next() * 5);
+    if (used.has(idx)) continue;
+    used.add(idx);
+    const base = pool[idx];
     results.push({
       ...base,
-      id: `v2-en-g${grade}-s${stageNumber}-q${i + 1}`,
+      id: `v2-en-g${grade}-s${stageNumber}-q${results.length + 1}-${String(attemptSeed).slice(-5)}`,
+      options: base.options ? rng.shuffle(base.options) : undefined,
     });
   }
   return results;

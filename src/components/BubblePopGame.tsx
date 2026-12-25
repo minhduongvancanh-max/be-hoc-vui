@@ -12,6 +12,7 @@ import { persistPlayDraft, readPlayDraft, useStageEvents } from '../utils/playSe
 import { createClientEventId } from '../utils/attemptQueue';
 import { getEnglishPronunciationTarget, getPromptSpeechPayload, speakText, stopSpeaking } from '../utils/speech';
 import { buildStepByStepCoaching } from '../utils/tutorHelper';
+import { buildSameFormatVariant, nextLiveAttemptSeed } from '../utils/questionVariant';
 import { TrainSwitch } from './TrainSwitch';
 
 interface BubblePopGameProps {
@@ -164,19 +165,32 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       }
       return draft.rounds.map((r) => (r.visual || !lookup.has(r.prompt) ? r : { ...r, visual: lookup.get(r.prompt) }));
     }
+    const runSeed = nextLiveAttemptSeed();
     const mathQs = generateDynamicMathQuestions(grade, 8)
       .filter(isBubbleCompatible)
       .map(toRoundItem);
 
+    const usedPrompts = new Set<string>();
     const otherQs = allLessons
       .filter((l) => l.grade === grade && l.subject === subject)
       .flatMap((l) => l.questions)
       .filter(isBubbleCompatible)
-      .map(toRoundItem);
+      .map((q, idx) => {
+        const varied = buildSameFormatVariant(q, {
+          grade,
+          subject,
+          seed: `${runSeed}-b-${idx}`,
+          round: 1,
+          excludePrompts: usedPrompts,
+        });
+        const candidate = isBubbleCompatible(varied) ? varied : { ...q, options: q.options ? shuffle(q.options) : [] };
+        usedPrompts.add(candidate.prompt.trim());
+        return toRoundItem(candidate);
+      });
 
     const v2Qs =
       (stageNumber ?? 2) >= 16
-        ? generateV2StageQuestions(subject, grade, stageNumber ?? 17, 10)
+        ? generateV2StageQuestions(subject, grade, stageNumber ?? 17, 10, runSeed)
             .filter(isBubbleCompatible)
             .map(toRoundItem)
         : [];
@@ -264,9 +278,36 @@ export const BubblePopGame: React.FC<BubblePopGameProps> = ({
       return;
     }
     if (!inRetryPhase && missedItemsRef.current.length > 0) {
-      setRetryRounds(missedItemsRef.current.map((item) => ({
-        ...item, options: shuffle(item.options),
-      })));
+      const seenInGame = new Set<string>(rounds.map((r) => r.prompt.trim()));
+      const retrySeed = nextLiveAttemptSeed();
+      setRetryRounds(
+        missedItemsRef.current.map((item, idx) => {
+          const baseQ: Question = {
+            id: `${id}-miss-${idx}`,
+            type: 'choice',
+            prompt: item.prompt,
+            visual: item.visual,
+            options: item.options,
+            correctAnswer: item.correctAnswer,
+            hint: item.hint || '',
+            explanation: item.explanation || '',
+            speechText: item.speechText,
+            speechLang: item.speechLang,
+          };
+          const variant = buildSameFormatVariant(baseQ, {
+            grade,
+            subject,
+            seed: `${retrySeed}-${idx}`,
+            round: 1,
+            excludePrompts: seenInGame,
+          });
+          if (isBubbleCompatible(variant)) {
+            seenInGame.add(variant.prompt.trim());
+            return toRoundItem(variant);
+          }
+          return { ...item, options: shuffle(item.options) };
+        })
+      );
       setRetryIdx(0);
       setInRetryPhase(true);
       missedRound.current = false;

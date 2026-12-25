@@ -712,20 +712,31 @@ export function generateV2StageQuestions(
   subject: SubjectId,
   grade: Grade,
   stageNumber: number,
-  count: number
+  count: number,
+  attemptSeed?: number | string
 ): Question[] {
   const tier = getV2TierForStage(stageNumber);
   if (subject === 'math') {
-    const rng = createV2Rng(`v2-math-g${grade}-s${stageNumber}-t${tier}`);
+    const seedKey =
+      attemptSeed !== undefined
+        ? `v2-math-g${grade}-s${stageNumber}-t${tier}-run-${attemptSeed}`
+        : `v2-math-g${grade}-s${stageNumber}-t${tier}`;
+    const rng = createV2Rng(seedKey);
+    const slotOffset = attemptSeed !== undefined ? rng.int(0, 6) : 0;
     const results: Question[] = [];
     for (let i = 0; i < count; i++) {
-      results.push(buildMathV2Question(rng, grade, tier, stageNumber, i + 1));
+      const q = buildMathV2Question(rng, grade, tier, stageNumber + slotOffset, i + 1);
+      results.push(
+        attemptSeed !== undefined
+          ? { ...q, id: `v2-math-g${grade}-s${stageNumber}-q${i + 1}-${String(attemptSeed).slice(-5)}` }
+          : q
+      );
     }
     return results;
   }
 
   if (subject === 'vietnamese') {
-    return generateVietnameseV2Questions(grade, stageNumber, count);
+    return generateVietnameseV2Questions(grade, stageNumber, count, attemptSeed);
   }
-  return generateEnglishV2Questions(grade, stageNumber, count);
+  return generateEnglishV2Questions(grade, stageNumber, count, attemptSeed);
 }

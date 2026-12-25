@@ -564,7 +564,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         }
       }
       if (lesson.isReview && onResolveWrong) {
-        onResolveWrong(currentQ.id);
+        onResolveWrong(currentQ.sourceQuestionId || currentQ.id);
       }
     } else {
       setCombo(0);
@@ -575,6 +575,25 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       if (autoRead) speak(coach.spokenScript, 'vi-VN');
       if (!inMasteryRetry && !wrongInSessionRef.current.some(q => q.id === currentQ.id)) {
         wrongInSessionRef.current = [...wrongInSessionRef.current, currentQ];
+      }
+      if (inMasteryRetry) {
+        const currentRetry = masteryQueue[masteryIdx];
+        if (currentRetry && currentRetry.retryCount < 3) {
+          const nextRound = currentRetry.retryCount + 1;
+          const seenPrompts = new Set<string>([
+            ...lesson.questions.map((item) => item.prompt.trim()),
+            ...masteryQueue.map((item) => item.question.prompt.trim()),
+          ]);
+          const nextVariant = buildMasteryVariant(
+            currentRetry.question,
+            nextRound,
+            lesson.grade,
+            lesson.subject,
+            seenPrompts,
+            `${sessionIdRef.current}-r${nextRound}-${masteryIdx}`
+          );
+          setMasteryQueue((prev) => [...prev, { question: nextVariant, retryCount: nextRound }]);
+        }
       }
       if (!lesson.isReview && !inMasteryRetry && onWrongAnswer) {
         onWrongAnswer(currentQ);
@@ -632,10 +651,22 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       }
 
       if (!lesson.isExam && wrongInSessionRef.current.length > 0) {
-        const queue = wrongInSessionRef.current.map((q) => ({
-          question: buildMasteryVariant(q, 1),
-          retryCount: 1,
-        }));
+        const seenPrompts = new Set<string>(lesson.questions.map((item) => item.prompt.trim()));
+        const queue = wrongInSessionRef.current.map((q, idx) => {
+          const variant = buildMasteryVariant(
+            q,
+            1,
+            lesson.grade,
+            lesson.subject,
+            seenPrompts,
+            `${sessionIdRef.current}-m1-${idx}`
+          );
+          seenPrompts.add(variant.prompt.trim());
+          return {
+            question: variant,
+            retryCount: 1,
+          };
+        });
         masteryTotalRef.current = wrongInSessionRef.current.length;
         setMasteryQueue(queue);
         setMasteryIdx(0);
@@ -912,7 +943,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <div className="p-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs sm:text-sm font-black flex items-center gap-2 animate-pop">
                 <span>🧠</span>
                 <span>
-                  Vòng Thử Lại Để Hiểu Thật: tự làm lại các câu cùng dạng vừa nhầm trước khi chốt ải!
+                  Vòng Thử Lại (Đề mới cùng dạng): Bim đã đổi câu hỏi khác cùng kỹ năng để con tự làm và hiểu thật nhé!
                 </span>
               </div>
             )}
@@ -1621,11 +1652,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <button
               type="button"
-              onClick={lesson.isDynamic && onReplayDynamic ? onReplayDynamic : startQuiz}
+              onClick={onReplayDynamic ? onReplayDynamic : startQuiz}
               className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-base inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <RotateCcw className="w-5 h-5" />
-              {lesson.isDynamic ? 'Tạo bộ đề mới' : 'Làm lại bài này'}
+              {onReplayDynamic || lesson.isDynamic ? 'Làm lại với bộ đề mới' : 'Làm lại bài này'}
             </button>
             <button
               type="button"

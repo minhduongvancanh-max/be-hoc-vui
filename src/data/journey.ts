@@ -10,7 +10,14 @@ import {
   getV2TierForStage,
   V2_TIER_META,
 } from './v2/generator';
+import {
+  createVariantRng,
+  nextLiveAttemptSeed,
+  recordSeenPrompts,
+  variateLessonForAttempt,
+} from '../utils/questionVariant';
 
+export { nextLiveAttemptSeed, variateLessonForAttempt } from '../utils/questionVariant';
 export const regions = ['Làng Khối Cỏ', 'Hang Đá & Xưởng Gỗ', 'Pháo Đài Kim Cương'];
 export type Stage = {
   id: string;
@@ -18,10 +25,13 @@ export type Stage = {
   number: number;
   tier: number;
   activity: 'lesson' | 'bubble' | 'chest';
-  build: () => Lesson;
+  build: (attemptSeed?: number | string) => Lesson;
 };
 
-function shuffled<T>(items: T[]) {
+function shuffled<T>(items: T[], seedStr?: string) {
+  if (seedStr) {
+    return createVariantRng(seedStr).shuffle(items);
+  }
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -91,37 +101,64 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 100): St
     'Kiểm tra Hang Đá', advanced.title, 'Thử thách suy luận', 'Vận dụng tổng hợp', 'Rương kim cương', 'Thử thách Chặng 3'];
   const interactive = createInteractivePracticeLesson(grade).questions.filter(q => subject === 'math'
     ? q.id.endsWith('math-match') : (q.prompt.includes('Tiếng Anh') || q.prompt.includes('tiếng Anh')) === (subject === 'english') && !q.id.endsWith('math-match'));
-  function questions(n: number): Question[] {
-    if (subject === 'math' && grade === 1 && (n === 7 || n === 9)) return generateDynamicMathQuestions(grade,5);
-    if (subject === 'math' && (n === 7 || n === 9)) return createCarryMathLesson(grade, n === 7 ? 'easy' : 'hard').questions;
-    if (subject === 'math' && [6,12,15].includes(n)) return generateDynamicMathQuestions(grade, n === 15 ? 10 : 5);
+  function questions(n: number, seedStr?: string): Question[] {
+    if (!seedStr && subject === 'math' && grade === 1 && (n === 7 || n === 9)) return generateDynamicMathQuestions(grade,5);
+    if (!seedStr && subject === 'math' && (n === 7 || n === 9)) return createCarryMathLesson(grade, n === 7 ? 'easy' : 'hard').questions;
+    if (!seedStr && subject === 'math' && [6,12,15].includes(n)) return generateDynamicMathQuestions(grade, n === 15 ? 10 : 5);
     const candidates = n <= 7 ? standardPool : n >= 11 && n < 15 ? advanced.questions : pool;
     const special = n === 8 ? interactive : [];
-    return [...special, ...shuffled(candidates)].slice(0,n === 15 ? 10 : 5);
+    return [...special, ...shuffled(candidates, seedStr)].slice(0,n === 15 ? 10 : 5);
   }
   const baseStages: Stage[] = titles.map((title,i) => {
     const number = i + 1;
     const source = number === 1 ? first : number === 3 ? second : number === 6 ? slice : number === 11 ? advanced : undefined;
     const id = source?.id ?? (number === 4 ? 'treasure-' + grade + '-' + subject : 'journey-' + grade + '-' + subject + '-' + number);
-    return { id, number, tier: 1, title, activity: number === 2 ? 'bubble' : [4,14].includes(number) ? 'chest' : 'lesson',
-      build: () => source ? (source === slice ? source : {...source, questions: mixed(source.questions, grade, subject, number)}) : { ...first, id, title, subtitle: regions[Math.floor(i/5)], order: number,
-        level: number >= 11 ? 'advanced' : 'standard', isDynamic: true, isExam: number === 15,
-        questions: number === 15 ? questions(number) : mixed(questions(number).slice(0,5),grade,subject,number),
-        keyPoints:
-          subject === 'math'
-            ? [
-                `Chủ đề Ải ${number}: ${title} (Toán Lớp ${grade}).`,
-                'Đọc kỹ phép tính hoặc dữ kiện đề bài, nhẩm từng bước rồi thử lại trước khi chọn.',
-              ]
-            : subject === 'vietnamese'
-            ? [
-                `Chủ đề Ải ${number}: ${title} (Tiếng Việt Lớp ${grade}).`,
-                'Đọc to thành tiếng để nghe rõ vần, dấu thanh và nghĩa của câu.',
-              ]
-            : [
-                `Chủ đề Ải ${number}: ${title} (Tiếng Anh Lớp ${grade}).`,
-                'Bấm loa Nghe hoặc Chậm 🐢 để nghe chuẩn phát âm trước khi chọn đáp án.',
-              ] } };
+    return {
+      id,
+      number,
+      tier: 1,
+      title,
+      activity: number === 2 ? 'bubble' : [4, 14].includes(number) ? 'chest' : 'lesson',
+      build: (attemptSeed?: number | string) => {
+        const isLivePlay = attemptSeed === undefined;
+        const seed = attemptSeed ?? nextLiveAttemptSeed();
+        const detSeedStr = isLivePlay ? undefined : String(seed);
+        const rawLesson: Lesson = source
+          ? source === slice
+            ? source
+            : { ...source, questions: mixed(source.questions, grade, subject, number) }
+          : {
+              ...first,
+              id,
+              title,
+              subtitle: regions[Math.floor(i / 5)],
+              order: number,
+              level: number >= 11 ? 'advanced' : 'standard',
+              isDynamic: true,
+              isExam: number === 15,
+              questions:
+                number === 15
+                  ? questions(number, detSeedStr)
+                  : mixed(questions(number, detSeedStr).slice(0, 5), grade, subject, number),
+              keyPoints:
+                subject === 'math'
+                  ? [
+                      `Chủ đề Ải ${number}: ${title} (Toán Lớp ${grade}).`,
+                      'Đọc kỹ phép tính hoặc dữ kiện đề bài, nhẩm từng bước rồi thử lại trước khi chọn.',
+                    ]
+                  : subject === 'vietnamese'
+                  ? [
+                      `Chủ đề Ải ${number}: ${title} (Tiếng Việt Lớp ${grade}).`,
+                      'Đọc to thành tiếng để nghe rõ vần, dấu thanh và nghĩa của câu.',
+                    ]
+                  : [
+                      `Chủ đề Ải ${number}: ${title} (Tiếng Anh Lớp ${grade}).`,
+                      'Bấm loa Nghe hoặc Chậm 🐢 để nghe chuẩn phát âm trước khi chọn đáp án.',
+                    ],
+            };
+        return variateLessonForAttempt(rawLesson, seed, true, isLivePlay);
+      },
+    };
   });
 
   const targetCount = Math.max(100, Math.ceil(totalStages / 5) * 5);
@@ -157,25 +194,36 @@ export function journey(grade: Grade, subject: SubjectId, totalStages = 100): St
       tier,
       title,
       activity,
-      build: () => ({
-        ...first,
-        id,
-        title,
-        subtitle: `${regionName} · ${tierMeta.shortName} (${tierMeta.name})`,
-        order: number,
-        level: tier >= 3 ? 'advanced' : 'standard',
-        isDynamic: true,
-        isExam: isBossCastle,
-        questions: generateV2StageQuestions(subject, grade, number, qCount),
-        keyPoints: [
-          `${tierMeta.shortName} (${tierMeta.name}) — ${title}.`,
-          subject === 'math'
-            ? 'Tính cẩn thận từng hàng/từng bước; nếu có hình minh họa hãy quan sát thật kỹ trước khi chọn.'
-            : subject === 'vietnamese'
-            ? 'Đọc kỹ câu hỏi, chú ý chính tả và nghĩa của từng từ trong ngữ cảnh.'
-            : 'Nghe kỹ phát âm bằng nút Nghe / Chậm 🐢 rồi chọn nghĩa hoặc từ đúng.',
-        ],
-      }),
+      build: (attemptSeed?: number | string) => {
+        const seed = attemptSeed ?? nextLiveAttemptSeed();
+        const qs = generateV2StageQuestions(subject, grade, number, qCount, seed);
+        if (attemptSeed === undefined) {
+          recordSeenPrompts(
+            grade,
+            subject,
+            qs.map((q) => q.prompt)
+          );
+        }
+        return {
+          ...first,
+          id,
+          title,
+          subtitle: `${regionName} · ${tierMeta.shortName} (${tierMeta.name})`,
+          order: number,
+          level: tier >= 3 ? 'advanced' : 'standard',
+          isDynamic: true,
+          isExam: isBossCastle,
+          questions: qs,
+          keyPoints: [
+            `${tierMeta.shortName} (${tierMeta.name}) — ${title}.`,
+            subject === 'math'
+              ? 'Tính cẩn thận từng hàng/từng bước; nếu có hình minh họa hãy quan sát thật kỹ trước khi chọn.'
+              : subject === 'vietnamese'
+              ? 'Đọc kỹ câu hỏi, chú ý chính tả và nghĩa của từng từ trong ngữ cảnh.'
+              : 'Nghe kỹ phát âm bằng nút Nghe / Chậm 🐢 rồi chọn nghĩa hoặc từ đúng.',
+          ],
+        };
+      },
     });
   }
   return baseStages;

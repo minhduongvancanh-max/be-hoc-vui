@@ -183,7 +183,12 @@ export function App() {
     return map;
   }, [progress]);
 
-  const [loaded, setLoaded] = useState<{grade: Grade; journey: typeof import('./data/journey').journey}>();
+  const [loaded, setLoaded] = useState<{
+    grade: Grade;
+    journey: typeof import('./data/journey').journey;
+    variateLessonForAttempt: typeof import('./data/journey').variateLessonForAttempt;
+    nextLiveAttemptSeed: typeof import('./data/journey').nextLiveAttemptSeed;
+  }>();
   const [contentError, setContentError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const journey = loaded?.grade === selectedGrade ? loaded.journey : undefined;
@@ -194,7 +199,14 @@ export function App() {
     void Promise.all([import('./data/journey'), import('./data/browserCurriculum')])
       .then(async ([module, bank]) => {
         await bank.loadGrade(selectedGrade);
-        if (active) setLoaded({grade: selectedGrade, journey: module.journey});
+        if (active) {
+          setLoaded({
+            grade: selectedGrade,
+            journey: module.journey,
+            variateLessonForAttempt: module.variateLessonForAttempt,
+            nextLiveAttemptSeed: module.nextLiveAttemptSeed,
+          });
+        }
       }).catch(() => { if (active) setContentError(true); });
     return () => { active = false; };
   }, [Boolean(user), selectedGrade, loadAttempt]);
@@ -329,26 +341,30 @@ export function App() {
   function launchWrongReview() {
     if (wrongQuestions.length === 0) return;
     setStage(null);
-    const lesson: Lesson = {
+    const rawReview: Lesson = {
       id: `review-${Date.now()}`,
       subject: selectedSubject,
       grade: selectedGrade,
       level: 'standard',
       order: 95,
-      title: `Sổ tay ôn lại câu từng làm sai (${Math.min(6, wrongQuestions.length)} câu)`,
-      subtitle: 'Làm đúng câu nào sẽ xóa lỗi sai đó khỏi sổ tay và nhận thêm sao thưởng!',
+      title: `Sổ tay ôn lại kỹ năng từng nhầm (${Math.min(6, wrongQuestions.length)} câu)`,
+      subtitle: 'Bim đã đổi đề mới cùng dạng để bé tự tư duy, làm đúng sẽ xóa lỗi khỏi sổ tay và nhận sao thưởng!',
       durationMinutes: 5,
-      curriculumTag: 'Ôn tập thông minh',
+      curriculumTag: 'Ôn tập thông minh · Không học vẹt',
       keyPoints: [
-        'Đây là những câu bé từng chọn nhầm trước đây.',
-        'Đọc kỹ đề và gợi ý — trả lời đúng sẽ đánh dấu bé đã chinh phục hoàn toàn câu này!',
+        'Các câu dưới đây giữ đúng dạng bài bé từng nhầm nhưng đã được đổi số hoặc đổi từ mới.',
+        'Đọc kỹ đề và vận dụng cách làm Bim đã chỉ — làm đúng sẽ chứng minh bé hiểu bài thật sự!',
       ],
       questions: wrongQuestions.slice(0, 6),
       isReview: true,
       isDynamic: true,
     };
+    const lesson = loaded
+      ? loaded.variateLessonForAttempt(rawReview, loaded.nextLiveAttemptSeed(), true)
+      : rawReview;
     rememberActiveStage(user!.activeProfileId, selectedGrade, selectedSubject, null, lesson);
     setActiveLesson(lesson);
+    setLessonRun((n) => n + 1);
   }
 
   async function handleClaimTreasure(key: string) {
@@ -745,7 +761,24 @@ export function App() {
                     setActiveLesson(null);
                     setStage(null);
                   }}
-                  onReplayDynamic={stage ? () => { const lesson = stage.build(); rememberActiveStage(user.activeProfileId, selectedGrade, selectedSubject, stage.number, lesson); setActiveLesson(lesson); setLessonRun(n=>n+1); } : undefined}
+                  onReplayDynamic={
+                    stage
+                      ? () => {
+                          const lesson = stage.build();
+                          rememberActiveStage(
+                            user.activeProfileId,
+                            selectedGrade,
+                            selectedSubject,
+                            stage.number,
+                            lesson
+                          );
+                          setActiveLesson(lesson);
+                          setLessonRun((n) => n + 1);
+                        }
+                      : activeLesson.isReview && wrongQuestions.length > 0
+                      ? launchWrongReview
+                      : undefined
+                  }
                   onWrongAnswer={handleWrongAnswer}
                   onResolveWrong={handleResolveWrong}
                   onFinish={handleCompleteLesson}

@@ -1,4 +1,5 @@
 import { Grade, Lesson, Question, SubjectId } from '../types';
+import { buildSameFormatVariant } from './questionVariant';
 
 export interface QuickLearnExample {
   title: string;
@@ -1292,144 +1293,23 @@ export function buildStepByStepCoaching(
 }
 
 /**
- * Creates a same-skill variant question with fresh numbers (for pure arithmetic)
- * or shuffled options/tokens (for language/visual questions) for the mandatory
- * end-of-stage Mastery Retry Loop.
+ * Creates a same-skill, same-format variant question with fresh numbers & updated visual aids
+ * (for Math) or fresh sibling vocabulary/grammar/spelling items (for Vietnamese & English)
+ * so children genuinely apply the concept instead of memorizing previous answers.
  */
-export function buildMasteryVariant(question: Question, retryRound: number): Question {
-  const hasVisualAid = Boolean(
-    question.visual ||
-      question.tenFrame ||
-      question.interactiveTenFrame ||
-      question.verticalMath ||
-      question.fractionVisual ||
-      question.balanceScale ||
-      question.numberLine ||
-      question.clockVisual ||
-      question.threeGroupVisual
-  );
-
-  // Pattern 1: Pure 2-operand whole-number arithmetic "Tính: A + B = ?" / "A - B = ?" / "A × B = ?"
-  const trimmedPrompt = question.prompt.trim();
-  const arithMatch = trimmedPrompt.match(
-    /^([^0-9+\-−×x÷*/().,]+:\s*|^)(\d+)\s*([+\-−×])\s*(\d+)\s*=\s*\?$/
-  );
-  if (arithMatch && !hasVisualAid) {
-    const prefix = arithMatch[1] || '';
-    const origA = Number(arithMatch[2]);
-    const op = arithMatch[3];
-    const origB = Number(arithMatch[4]);
-    const expectedOrig =
-      op === '+' ? origA + origB : op === '×' ? origA * origB : origA - origB;
-
-    if (String(expectedOrig) === question.correctAnswer.trim()) {
-      const candidateShifts = retryRound === 1 ? [1, -1, 2, -2] : [2, -2, 1, -1];
-      let newA: number | null = null;
-      let newB = origB;
-      let ans = 0;
-      let opLabel: '+' | '-' | '×' = '+';
-
-      if (op === '+') {
-        opLabel = '+';
-        const origNoCarry = (origA % 10) + (origB % 10) < 10;
-        const mustKeepNoCarry =
-          trimmedPrompt.toLowerCase().includes('không nhớ') || origNoCarry;
-        for (const s of candidateShifts) {
-          const candA = origA + s;
-          if (candA <= 0) continue;
-          if (mustKeepNoCarry && (candA % 10) + (origB % 10) >= 10) continue;
-          if (origA + origB <= 10 && candA + origB > 10) continue;
-          newA = candA;
-          ans = candA + origB;
-          break;
-        }
-      } else if (op === '-' || op === '−') {
-        opLabel = '-';
-        const origNoBorrow = origA >= 10 && origA % 10 >= origB % 10;
-        const mustKeepNoBorrow =
-          trimmedPrompt.toLowerCase().includes('không nhớ') || origNoBorrow;
-        for (const s of candidateShifts) {
-          const candA = origA + s;
-          if (candA <= origB) continue;
-          if (mustKeepNoBorrow && candA % 10 < origB % 10) continue;
-          if (origA < 20 && origA > 10 && origB < 10 && origA % 10 < origB) {
-            if (candA >= 20 || candA % 10 >= origB) continue;
-          }
-          newA = candA;
-          ans = candA - origB;
-          break;
-        }
-      } else {
-        opLabel = '×';
-        const candB = Math.max(2, origB + (origB >= 9 ? -1 : retryRound === 1 ? 1 : -1));
-        if (candB !== origB) {
-          newA = origA;
-          newB = candB;
-          ans = newA * newB;
-        }
-      }
-
-      if (newA !== null) {
-        const newPrompt = `${prefix}${newA} ${opLabel} ${newB} = ?`;
-        const newCorrect = String(ans);
-        const newOptions = question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined;
-        const { hint, fullExplanation } = explainTwoNumberArithmetic(newA, opLabel, newB);
-
-        return {
-          ...question,
-          id: `${question.id}-retry-${retryRound}`,
-          prompt: newPrompt,
-          options: newOptions,
-          correctAnswer: newCorrect,
-          acceptedAnswers: [newCorrect],
-          hint,
-          explanation: fullExplanation,
-          scaffoldQuestion: undefined,
-          isReviewQuestion: true,
-        };
-      }
-    }
-  }
-
-  // Pattern 2: Pure missing number "A + □ = C"
-  const missingMatch = trimmedPrompt.match(
-    /^([^0-9+\-−×x÷*/().,]+:\s*|^)(\d+)\s*\+\s*□\s*=\s*(\d+)$/
-  );
-  if (missingMatch && !hasVisualAid) {
-    const prefix = missingMatch[1] || '';
-    const origA = Number(missingMatch[2]);
-    const origC = Number(missingMatch[3]);
-    if (String(origC - origA) === question.correctAnswer.trim()) {
-      const shift = retryRound === 1 ? 1 : 2;
-      const newA = origA + shift;
-      const newC = origC + shift + 1;
-      const ans = newC - newA;
-      if (ans > 0) {
-        const newPrompt = `${prefix}${newA} + □ = ${newC}`;
-        const newCorrect = String(ans);
-        return {
-          ...question,
-          id: `${question.id}-retry-${retryRound}`,
-          prompt: newPrompt,
-          options: question.type === 'choice' ? makeNumericDistractors(ans, 3) : undefined,
-          correctAnswer: newCorrect,
-          acceptedAnswers: [newCorrect],
-          hint: `Muốn biết ${newA} thêm mấy bằng ${newC}, con lấy tổng ${newC} trừ đi ${newA} nhé!`,
-          explanation: `Lấy ${newC} - ${newA} = ${ans}. Thử lại: ${newA} + ${ans} = ${newC} (đúng!).`,
-          scaffoldQuestion: undefined,
-          isReviewQuestion: true,
-        };
-      }
-    }
-  }
-
-  // Fallback for language / visual / special questions: shuffle options or orderTokens
-  return {
-    ...question,
-    id: `${question.id}-retry-${retryRound}`,
-    options: question.options ? shuffleArr(question.options) : undefined,
-    orderTokens: question.orderTokens ? shuffleArr(question.orderTokens) : undefined,
-    scaffoldQuestion: undefined,
-    isReviewQuestion: true,
-  };
+export function buildMasteryVariant(
+  question: Question,
+  retryRound: number,
+  grade?: Grade,
+  subject?: SubjectId,
+  excludePrompts?: Set<string>,
+  seed?: number | string
+): Question {
+  return buildSameFormatVariant(question, {
+    grade,
+    subject,
+    round: retryRound,
+    seed: seed ?? `mastery-${retryRound}`,
+    excludePrompts,
+  });
 }
